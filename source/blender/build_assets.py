@@ -216,274 +216,438 @@ def save_and_export(name):
 
 
 # ===========================================================================
-# 1. HERO CORNER BUILDING (B1 - Starlight Lamp Workshop / 星灯工坊)
-#    Rich limestone masonry, recessed shopfront with interior counter & lamps,
-#    recessed 3D windows with curtains & Juliet balconies, dentil cornice,
-#    and ribbed glass-and-bronze rooftop conservatory.
+# HELPER: Extruded Polygon Footprint & Steep Pitched Gable Roof Builders
+# ===========================================================================
+def add_extruded_poly(name, pts_2d, z0, z1, mat=None, bevel=0.04, parent=None):
+    bm = bmesh.new()
+    bottom = [bm.verts.new((x, y, z0)) for (x, y) in pts_2d]
+    top = [bm.verts.new((x, y, z1)) for (x, y) in pts_2d]
+    n = len(pts_2d)
+    for i in range(n):
+        ni = (i + 1) % n
+        bm.faces.new((bottom[i], bottom[ni], top[ni], top[i]))
+    bm.faces.new(bottom[::-1])
+    bm.faces.new(top)
+    if bevel > 0.0:
+        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=2, affect="EDGES", clamp_overlap=True)
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    if mat:
+        obj.data.materials.append(mat)
+    if parent:
+        obj.parent = parent
+    return obj
+
+
+def add_pitched_gable_roof(name, w, d, ridge_h, z_base, ridge_axis="y", overhang=0.38, mat=None, parent=None):
+    """Builds a true steep pitched gable roof prism (NOT a flat box!)."""
+    bm = bmesh.new()
+    hw = w * 0.5 + overhang
+    hd = d * 0.5 + overhang
+    if ridge_axis == "y":
+        v0 = bm.verts.new((-hw, -hd, z_base))
+        v1 = bm.verts.new((hw, -hd, z_base))
+        v2 = bm.verts.new((hw, hd, z_base))
+        v3 = bm.verts.new((-hw, hd, z_base))
+        r0 = bm.verts.new((0.0, -hd, z_base + ridge_h))
+        r1 = bm.verts.new((0.0, hd, z_base + ridge_h))
+        bm.faces.new((v0, v1, r0))
+        bm.faces.new((v2, v3, r1))
+        bm.faces.new((v1, v2, r1, r0))
+        bm.faces.new((v3, v0, r0, r1))
+        bm.faces.new((v0, v3, v2, v1))
+    else:
+        v0 = bm.verts.new((-hw, -hd, z_base))
+        v1 = bm.verts.new((hw, -hd, z_base))
+        v2 = bm.verts.new((hw, hd, z_base))
+        v3 = bm.verts.new((-hw, hd, z_base))
+        r0 = bm.verts.new((-hw, 0.0, z_base + ridge_h))
+        r1 = bm.verts.new((hw, 0.0, z_base + ridge_h))
+        bm.faces.new((v0, r0, v3))
+        bm.faces.new((v1, v2, r1))
+        bm.faces.new((v0, v1, r1, r0))
+        bm.faces.new((v2, v3, r0, r1))
+        bm.faces.new((v0, v3, v2, v1))
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    if mat:
+        obj.data.materials.append(mat)
+    if parent:
+        obj.parent = parent
+    return obj
+
+
+def add_oriel_bay(objs, prefix, loc, rot_z, w, h, m_wall, m_trim, m_frame, m_glow, m_roof, parent):
+    """Sculpts a cantilevered projecting hexagonal Oriel Bay Window on tapered stone corbels."""
+    piv = bpy.data.objects.new(f"{prefix}_Pivot", None)
+    bpy.context.collection.objects.link(piv)
+    piv.location = loc
+    piv.rotation_euler = (0, 0, rot_z)
+    piv.parent = parent
+
+    # Hexagonal half-bay extending toward +X
+    hw = w * 0.5
+    pts = [(0.0, -hw), (0.68, -hw * 0.62), (0.68, hw * 0.62), (0.0, hw)]
+    objs.append(add_extruded_poly(f"{prefix}_Body", pts, 0.0, h, mat=m_wall, bevel=0.03, parent=piv))
+    # Tapered stone corbel base underneath
+    bm_c = bmesh.new()
+    top = [bm_c.verts.new((x, y, 0.0)) for (x, y) in pts]
+    bot = [bm_c.verts.new((x * 0.2, y * 0.45, -0.82)) for (x, y) in pts]
+    for i in range(4):
+        ni = (i + 1) % 4
+        bm_c.faces.new((bot[i], bot[ni], top[ni], top[i]))
+    bm_c.faces.new(bot[::-1])
+    bm_c.faces.new(top)
+    cm = bpy.data.meshes.new(f"{prefix}_Corbel")
+    bm_c.to_mesh(cm)
+    bm_c.free()
+    co = bpy.data.objects.new(f"{prefix}_Corbel", cm)
+    bpy.context.collection.objects.link(co)
+    co.data.materials.append(m_trim)
+    co.parent = piv
+    objs.append(co)
+
+    # Steep pyramidal slate turret cap on top of bay
+    bm_r = bmesh.new()
+    base = [bm_r.verts.new((x * 1.15, y * 1.12, h)) for (x, y) in pts]
+    apex = bm_r.verts.new((0.18, 0.0, h + 1.15))
+    for i in range(4):
+        ni = (i + 1) % 4
+        bm_r.faces.new((base[i], base[ni], apex))
+    bm_r.faces.new(base[::-1])
+    rm = bpy.data.meshes.new(f"{prefix}_Cap")
+    bm_r.to_mesh(rm)
+    bm_r.free()
+    ro = bpy.data.objects.new(f"{prefix}_Cap", rm)
+    bpy.context.collection.objects.link(ro)
+    ro.data.materials.append(m_roof)
+    ro.parent = piv
+    objs.append(ro)
+
+    # Glowing lancet panes on the 3 projecting bay faces
+    objs.append(add_box(f"{prefix}_GlowF", (0.08, w * 0.50, h * 0.66), (0.68, 0, h * 0.50), mat=m_glow, parent=piv))
+    objs.append(add_box(f"{prefix}_MulF", (0.11, 0.05, h * 0.68), (0.69, 0, h * 0.50), mat=m_frame, parent=piv))
+
+
+def add_dormer_gable(objs, prefix, loc, rot_z, w, h, m_trim, m_roof, m_glow, parent):
+    """Adds a sharp triangular gothic/deco dormer protruding from a steep pitched roof."""
+    piv = bpy.data.objects.new(f"{prefix}_Dormer", None)
+    bpy.context.collection.objects.link(piv)
+    piv.location = loc
+    piv.rotation_euler = (0, 0, rot_z)
+    piv.parent = parent
+    objs.append(add_box(f"{prefix}_DWall", (1.15, w, h), (0.15, 0, h * 0.5), mat=m_trim, bevel=0.02, parent=piv))
+    objs.append(add_box(f"{prefix}_DGlow", (0.08, w * 0.62, h * 0.68), (0.74, 0, h * 0.52), mat=m_glow, parent=piv))
+    objs.append(add_pitched_gable_roof(f"{prefix}_DRoof", 1.35, w + 0.16, h * 0.72, h - 0.05, ridge_axis="x", overhang=0.14, mat=m_roof, parent=piv))
+
+
+# ===========================================================================
+# 1. HERO CORNER BUILDING (B1 - 45° Chamfered Fantasy-Deco Emporium)
+#    Inspired by stylized-painted Arcane/Piltover architecture:
+#    - 45° chamfered corner entrance facing Main Street & Plaza
+#    - Monumental Art-Deco glowing emerald crystal spine & diamond crest
+#    - Ribbed glowing emerald glass dome + brass astrolabe ring finial
+#    - Steep slate mansard/gabled wings + triangular dormers + hexagonal oriel bays
 # ===========================================================================
 def build_hero_building_corner():
     clear_scene()
     root = bpy.data.objects.new("HeroBuildingRoot", None)
     bpy.context.collection.objects.link(root)
 
-    m_stone = make_pbr_mat("LimestoneWarm", (0.31, 0.29, 0.28), roughness=0.76, metallic=0.02)
-    m_rustic = make_pbr_mat("RusticatedStone", (0.24, 0.23, 0.24), roughness=0.70, metallic=0.04)
-    m_plinth = make_pbr_mat("GranitePlinth", (0.12, 0.13, 0.16), roughness=0.52, metallic=0.08)
-    m_trim = make_pbr_mat("ChampagneCornice", (0.48, 0.42, 0.36), roughness=0.44, metallic=0.22)
-    m_bronze = make_pbr_mat("AgedBronze", (0.13, 0.12, 0.11), roughness=0.28, metallic=0.86)
-    m_copper = make_pbr_mat("PatinaCopper", (0.22, 0.38, 0.36), roughness=0.40, metallic=0.72)
-    m_wood = make_pbr_mat("WalnutCounter", (0.26, 0.15, 0.09), roughness=0.48, metallic=0.02)
-    m_curtain = make_pbr_mat("VelvetCurtain", (0.22, 0.16, 0.22), roughness=0.85, metallic=0.0)
-    m_glass = make_pbr_mat("ReflectiveGlass", (0.16, 0.24, 0.32), roughness=0.08, metallic=0.18, alpha=0.38)
-    m_warm_int = make_pbr_mat("WarmRoomGlow", (0.96, 0.68, 0.34), roughness=0.45,
-                              emission_color=(0.98, 0.68, 0.32), emission_strength=1.45)
-    m_amber_lamp = make_pbr_mat("ArtisanGlobe", (1.0, 0.76, 0.40), roughness=0.18,
-                                emission_color=(1.0, 0.72, 0.34), emission_strength=2.4)
-    m_teal_trim = make_pbr_mat("TealAccent", (0.14, 0.86, 0.82), roughness=0.22,
-                               emission_color=(0.12, 0.86, 0.82), emission_strength=1.8)
-    m_coral_trim = make_pbr_mat("CoralAccent", (0.98, 0.38, 0.44), roughness=0.22,
-                                emission_color=(0.96, 0.36, 0.42), emission_strength=1.9)
+    m_plaster = make_pbr_mat("PainterlyPlasterWarm", (0.44, 0.34, 0.30), roughness=0.78, metallic=0.02)
+    m_plinth = make_pbr_mat("WeatheredGranite", (0.17, 0.19, 0.24), roughness=0.58, metallic=0.06)
+    m_trim = make_pbr_mat("CarvedLimestone", (0.55, 0.48, 0.42), roughness=0.52, metallic=0.12)
+    m_slate = make_pbr_mat("BlueSlateRoof", (0.16, 0.22, 0.34), roughness=0.44, metallic=0.22)
+    m_bronze = make_pbr_mat("ArtDecoBrass", (0.28, 0.24, 0.18), roughness=0.30, metallic=0.84)
+    m_iron = make_pbr_mat("DarkWroughtIron", (0.11, 0.13, 0.17), roughness=0.36, metallic=0.82)
+    m_emerald = make_pbr_mat("EmeraldMagicGlow", (0.22, 0.96, 0.56), roughness=0.18,
+                             emission_color=(0.18, 0.96, 0.52), emission_strength=1.85)
+    m_dome_glass = make_pbr_mat("EmeraldDomeGlass", (0.16, 0.72, 0.44), roughness=0.14, metallic=0.12,
+                                emission_color=(0.14, 0.78, 0.42), emission_strength=1.25, alpha=0.86)
+    m_amber_win = make_pbr_mat("WarmAmberDecoWin", (1.0, 0.72, 0.34), roughness=0.22,
+                               emission_color=(1.0, 0.68, 0.28), emission_strength=1.55)
+    m_glass = make_pbr_mat("TintedGlass", (0.14, 0.24, 0.32), roughness=0.08, metallic=0.20, alpha=0.36)
+    m_curtain = make_pbr_mat("IndigoCurtain", (0.16, 0.18, 0.28), roughness=0.85)
 
     objs = []
-    W, D = 8.4, 10.4
+    # Chamfered footprint (South-East corner at +X, -Y in Blender -> +X, +Z in glTF facing Main Street!)
+    W, D, C = 8.4, 10.4, 2.85
+    hw, hd = W * 0.5, D * 0.5
+    chamfer_pts = [
+        (-hw, -hd),
+        (hw - C, -hd),
+        (hw, -hd + C),
+        (hw, hd),
+        (-hw, hd),
+    ]
+    chamfer_plinth = [
+        (-hw - 0.18, -hd - 0.18),
+        (hw - C + 0.08, -hd - 0.18),
+        (hw + 0.18, -hd + C - 0.08),
+        (hw + 0.18, hd + 0.18),
+        (-hw - 0.18, hd + 0.18),
+    ]
+    chamfer_cornice = [
+        (-hw - 0.38, -hd - 0.38),
+        (hw - C + 0.16, -hd - 0.38),
+        (hw + 0.38, -hd + C - 0.16),
+        (hw + 0.38, hd + 0.38),
+        (-hw - 0.38, hd + 0.38),
+    ]
 
-    # Stepped granite plinth
-    objs.append(add_box("PlinthLower", (W + 0.36, D + 0.36, 0.32), (0, 0, 0.16), mat=m_plinth, bevel=0.03, parent=root))
-    objs.append(add_box("PlinthUpper", (W + 0.20, D + 0.20, 0.28), (0, 0, 0.44), mat=m_rustic, bevel=0.02, parent=root))
+    # Non-boxy chamfered stone plinth, main walls, belt course & top cornice
+    objs.append(add_extruded_poly("HeroPlinth", chamfer_plinth, 0.0, 0.58, mat=m_plinth, bevel=0.04, parent=root))
+    objs.append(add_extruded_poly("HeroBody", chamfer_pts, 0.55, 10.6, mat=m_plaster, bevel=0.05, parent=root))
+    objs.append(add_extruded_poly("HeroBelt1", chamfer_cornice, 3.95, 4.35, mat=m_trim, bevel=0.04, parent=root))
+    objs.append(add_extruded_poly("HeroBelt2", chamfer_cornice, 10.45, 10.95, mat=m_trim, bevel=0.04, parent=root))
 
-    # Recessed illuminated shopfront interior + walnut counter + display pedestals + hanging lamps
-    objs.append(add_box("ShopInteriorCore", (W - 1.35, D - 1.35, 3.55), (0, 0, 2.25), mat=m_warm_int, parent=root))
-    objs.append(add_box("DisplayCounterE", (0.78, 6.2, 0.92), (W / 2 - 0.95, 0, 1.02), mat=m_wood, bevel=0.03, parent=root))
-    for iy in (-2.4, -0.8, 0.8, 2.4):
-        objs.append(add_cyl(f"LampCord_{iy}", 0.014, 0.014, 0.85, 8, (W / 2 - 0.85, iy, 3.42), mat=m_bronze, parent=root))
-        objs.append(add_cyl(f"LampGlobe_{iy}", 0.18, 0.11, 0.26, 12, (W / 2 - 0.85, iy, 2.92), mat=m_amber_lamp, parent=root))
-        objs.append(add_cyl(f"DisplayVase_{iy}", 0.11, 0.14, 0.32, 10, (W / 2 - 0.92, iy, 1.64), mat=m_teal_trim if iy > 0 else m_coral_trim, parent=root))
+    # Steep sloped slate-blue mansard roof hugging the chamfered footprint!
+    bm_mr = bmesh.new()
+    z0, z1 = 10.92, 13.45
+    b_ring = [bm_mr.verts.new((x * 1.03, y * 1.03, z0)) for (x, y) in chamfer_pts]
+    t_ring = [bm_mr.verts.new((x * 0.78, y * 0.80, z1)) for (x, y) in chamfer_pts]
+    for i in range(5):
+        ni = (i + 1) % 5
+        bm_mr.faces.new((b_ring[i], b_ring[ni], t_ring[ni], t_ring[i]))
+    bm_mr.faces.new(t_ring)
+    bm_mr.faces.new(b_ring[::-1])
+    mr_mesh = bpy.data.meshes.new("HeroSlateMansard")
+    bm_mr.to_mesh(mr_mesh)
+    bm_mr.free()
+    mr_obj = bpy.data.objects.new("HeroSlateMansard", mr_mesh)
+    bpy.context.collection.objects.link(mr_obj)
+    mr_obj.data.materials.append(m_slate)
+    mr_obj.parent = root
+    objs.append(mr_obj)
 
-    # Ground-floor rusticated stone piers with carved capitals
-    for px in (-W / 2 + 0.40, W / 2 - 0.40):
-        for py in (-D / 2 + 0.40, -1.70, 1.70, D / 2 - 0.40):
-            objs.append(add_box(f"Pier_{px:.1f}_{py:.1f}", (0.80, 0.80, 3.72), (px, py, 2.40), mat=m_rustic, bevel=0.04, parent=root))
-            objs.append(add_box(f"PierCap_{px:.1f}_{py:.1f}", (0.94, 0.94, 0.22), (px, py, 4.14), mat=m_trim, bevel=0.03, parent=root))
+    # Steep gabled North wing roof accent (breaks flat skyline!)
+    objs.append(add_pitched_gable_roof("HeroNorthGable", 7.8, 4.6, 3.6, 10.95, ridge_axis="x", overhang=0.35, mat=m_slate, parent=root))
+    objs[-1].location = (0.0, 2.6, 0.0)
 
-    # Shopfront glass + vertical/horizontal bronze mullions
-    objs.append(add_box("ShopGlassE", (0.04, D - 1.1, 3.35), (W / 2 - 0.24, 0, 2.25), mat=m_glass, parent=root))
-    objs.append(add_box("ShopGlassS", (W - 1.1, 0.04, 3.35), (0, -D / 2 + 0.24, 2.25), mat=m_glass, parent=root))
-    for my in (-3.4, -1.7, 0.0, 1.7, 3.4):
-        objs.append(add_box(f"ShopMulE_{my}", (0.10, 0.08, 3.38), (W / 2 - 0.18, my, 2.25), mat=m_bronze, parent=root))
-    objs.append(add_box("ShopTransomE", (0.10, D - 1.0, 0.09), (W / 2 - 0.18, 0, 3.25), mat=m_bronze, parent=root))
+    # ---- GRAND 45° CHAMFERED CORNER FOCAL DESIGN (Arcane Emporium Signature!) ----
+    # Midpoint of chamfer face: (hw - C/2, -hd + C/2), outward normal = (+0.707, -0.707) -> rotZ = -pi/4
+    cf_piv = bpy.data.objects.new("ChamferFacadePivot", None)
+    bpy.context.collection.objects.link(cf_piv)
+    cf_piv.location = (hw - C * 0.5, -hd + C * 0.5, 0.0)
+    cf_piv.rotation_euler = (0, 0, -math.pi * 0.25)
+    cf_piv.parent = root
 
-    # Art-Deco curved copper & bronze shopfront marquee with bracket struts
-    objs.append(add_box("MarqueeRoofE", (1.42, D - 0.5, 0.14), (W / 2 + 0.62, 0, 3.88), rot=(0, 0.12, 0), mat=m_copper, bevel=0.03, parent=root))
-    objs.append(add_box("MarqueeFasciaE", (0.10, D - 0.45, 0.24), (W / 2 + 1.30, 0, 3.76), mat=m_bronze, bevel=0.02, parent=root))
-    objs.append(add_box("MarqueeGlowE", (0.05, D - 0.7, 0.06), (W / 2 + 1.36, 0, 3.74), mat=m_coral_trim, parent=root))
-    for sy in (-3.8, -1.3, 1.3, 3.8):
-        objs.append(add_tube_curve(f"MarqueeStrut_{sy}", [(W / 2, sy, 4.45), (W / 2 + 1.18, sy, 3.85)], 0.028, 6, m_bronze, root))
+    # Grand recessed glowing emerald Art-Deco doorway + curved marquee + stone steps
+    objs.append(add_box("CornerSteps1", (0.95, 2.85, 0.22), (0.45, 0, 0.11), mat=m_trim, bevel=0.03, parent=cf_piv))
+    objs.append(add_box("CornerSteps2", (0.62, 2.55, 0.22), (0.30, 0, 0.33), mat=m_trim, bevel=0.03, parent=cf_piv))
+    objs.append(add_box("CornerDoorGlow", (0.14, 2.10, 3.05), (-0.06, 0, 1.98), mat=m_emerald, parent=cf_piv))
+    # Art-Deco chevron doorway mullions
+    objs.append(add_box("CornerDoorFrameL", (0.28, 0.24, 3.25), (0.06, -1.12, 2.02), mat=m_bronze, bevel=0.02, parent=cf_piv))
+    objs.append(add_box("CornerDoorFrameR", (0.28, 0.24, 3.25), (0.06, 1.12, 2.02), mat=m_bronze, bevel=0.02, parent=cf_piv))
+    objs.append(add_box("CornerDoorChevL", (0.12, 0.08, 1.85), (0.08, -0.46, 2.25), rot=(0.24, 0, 0), mat=m_bronze, parent=cf_piv))
+    objs.append(add_box("CornerDoorChevR", (0.12, 0.08, 1.85), (0.08, 0.46, 2.25), rot=(-0.24, 0, 0), mat=m_bronze, parent=cf_piv))
+    objs.append(add_box("CornerMarquee", (1.35, 3.55, 0.36), (0.62, 0, 3.92), mat=m_trim, bevel=0.05, parent=cf_piv))
 
-    # Main 2F & 3F stone volume with corner quoins (stone relief)
-    objs.append(add_box("UpperMass", (W, D, 7.25), (0, 0, 7.85), mat=m_stone, bevel=0.05, parent=root))
-    for qz in (4.8, 5.7, 6.6, 8.4, 9.3, 10.2):
-        for qx in (-W / 2, W / 2):
-            for qy in (-D / 2, D / 2):
-                objs.append(add_box(f"Quoin_{qz}_{qx:.0f}_{qy:.0f}", (0.44, 0.44, 0.42), (qx, qy, qz), mat=m_trim, bevel=0.02, parent=root))
+    # Monumental Vertical Glowing Emerald Crystal Spine + Art-Deco Diamond Crest (Z = 4.6 -> 11.8)
+    objs.append(add_box("CrystalSpineBack", (0.32, 0.96, 5.65), (0.16, 0, 7.35), mat=m_bronze, bevel=0.04, parent=cf_piv))
+    objs.append(add_box("CrystalSpineCore", (0.20, 0.44, 5.10), (0.28, 0, 7.35), mat=m_emerald, bevel=0.02, parent=cf_piv))
+    # Iconic large diamond crest crowning the corner cornice!
+    objs.append(add_box("CrestOuterDiamond", (0.42, 2.05, 2.05), (0.26, 0, 10.95), rot=(math.pi * 0.25, 0, 0), mat=m_bronze, bevel=0.05, parent=cf_piv))
+    objs.append(add_box("CrestInnerDiamond", (0.24, 1.25, 1.25), (0.42, 0, 10.95), rot=(math.pi * 0.25, 0, 0), mat=m_emerald, bevel=0.03, parent=cf_piv))
+    objs.append(add_box("CrestCoreGem", (0.26, 0.55, 0.55), (0.50, 0, 10.95), rot=(math.pi * 0.25, 0, 0), mat=m_bronze, bevel=0.02, parent=cf_piv))
 
-    # Molded belt courses & top dentil cornice
-    for cz, h, ov in ((4.28, 0.34, 0.34), (7.86, 0.28, 0.26), (11.48, 0.42, 0.54)):
-        objs.append(add_box(f"Cornice_{cz}", (W + ov * 2, D + ov * 2, h), (0, 0, cz), mat=m_trim, bevel=0.04, parent=root))
-    # Dentil blocks under top cornice (East & South facades)
-    for dy in range(-5, 6):
-        objs.append(add_box(f"DentilE_{dy}", (0.22, 0.26, 0.22), (W / 2 + 0.26, dy * 0.90, 11.18), mat=m_trim, parent=root))
-    for dx in range(-4, 5):
-        objs.append(add_box(f"DentilS_{dx}", (0.26, 0.22, 0.22), (dx * 0.90, -D / 2 - 0.26, 11.18), mat=m_trim, parent=root))
+    # ---- RIBBED GLOWING EMERALD GLASS DOME + BRASS ASTROLABE FINIAL ----
+    dome_cx, dome_cy, dome_z = 0.85, -1.65, 13.35
+    objs.append(add_cyl("DomeDrum", 2.75, 2.65, 0.85, 16, (dome_cx, dome_cy, dome_z + 0.35), mat=m_trim, parent=root))
+    # Sculpted ribbed hemisphere dome
+    bm_d = bmesh.new()
+    bmesh.ops.create_uvsphere(bm_d, u_segments=20, v_segments=12, radius=2.55)
+    for v in list(bm_d.verts):
+        if v.co.z < -0.05:
+            bm_d.verts.remove(v)
+    dmesh = bpy.data.meshes.new("EmeraldGlassDome")
+    bm_d.to_mesh(dmesh)
+    bm_d.free()
+    dobj = bpy.data.objects.new("EmeraldGlassDome", dmesh)
+    bpy.context.collection.objects.link(dobj)
+    dobj.location = (dome_cx, dome_cy, dome_z + 0.72)
+    dobj.scale = (1.0, 1.0, 0.92)
+    dobj.data.materials.append(m_dome_glass)
+    dobj.parent = root
+    objs.append(dobj)
 
-    # Genuine Recessed 3D Window Units with Curtains & 2F Juliet Balconies
-    for fi, fz in enumerate((6.05, 9.62)):
-        for wy in (-3.25, -1.10, 1.10, 3.25):
-            add_recessed_window_unit(
-                objs, f"WinE_{fi}_{wy:.1f}", (W / 2, wy, fz), "x", 1, 1.24, 1.92,
-                m_bronze, m_trim, m_glass, m_warm_int, m_curtain, root, has_balcony=(fi == 1)
-            )
-        for wx in (-2.4, 0.0, 2.4):
-            add_recessed_window_unit(
-                objs, f"WinS_{fi}_{wx:.1f}", (wx, -D / 2, fz), "y", -1, 1.24, 1.92,
-                m_bronze, m_trim, m_glass, m_warm_int, m_curtain, root, has_balcony=(fi == 0)
-            )
+    # 8 Curved Bronze Meridian Ribs hugging the emerald dome
+    for ri in range(8):
+        ang = 2.0 * math.pi * ri / 8.0
+        rib_pts = []
+        for si in range(9):
+            phi = (si / 8.0) * (math.pi * 0.48)
+            rr = math.cos(phi) * 2.58
+            rz = math.sin(phi) * 2.38 + dome_z + 0.72
+            rib_pts.append((dome_cx + math.cos(ang) * rr, dome_cy + math.sin(ang) * rr, rz))
+        objs.append(add_tube_curve(f"DomeRib_{ri}", rib_pts, 0.065, 6, m_bronze, root))
 
-    # Rooftop stone parapet + ribbed vaulted glass conservatory pavilion
-    for nm, sz, loc in (
-        ("ParN", (W + 0.36, 0.38, 0.95), (0, D / 2 - 0.1, 12.10)),
-        ("ParS", (W + 0.36, 0.38, 0.95), (0, -D / 2 + 0.1, 12.10)),
-        ("ParW", (0.38, D + 0.36, 0.95), (-W / 2 + 0.1, 0, 12.10)),
-        ("ParE", (0.38, D + 0.36, 0.95), (W / 2 - 0.1, 0, 12.10)),
-    ):
-        objs.append(add_box(nm, sz, loc, mat=m_stone, bevel=0.03, parent=root))
+    # Cupola Lantern + Tilted Brass Astrolabe Rings + Spire Finial!
+    cup_z = dome_z + 3.25
+    objs.append(add_cyl("DomeCupola", 0.62, 0.48, 0.85, 12, (dome_cx, dome_cy, cup_z), mat=m_bronze, parent=root))
+    objs.append(add_cyl("DomeSpire", 0.14, 0.02, 1.85, 8, (dome_cx, dome_cy, cup_z + 1.25), mat=m_bronze, parent=root))
+    for ai, tilt in enumerate((0.48, -0.52)):
+        ring_pts = []
+        for si in range(25):
+            a = 2.0 * math.pi * si / 24.0
+            rx = math.cos(a) * 1.18
+            ry = math.sin(a) * 1.18 * math.cos(tilt)
+            rz = math.sin(a) * 1.18 * math.sin(tilt)
+            ring_pts.append((dome_cx + rx, dome_cy + ry, cup_z + 0.25 + rz))
+        objs.append(add_tube_curve(f"AstrolabeRing_{ai}", ring_pts, 0.045, 6, m_bronze, root))
 
-    objs.append(add_box("ConservatoryCore", (4.2, 5.2, 2.15), (-0.5, 0.3, 12.75), mat=m_warm_int, parent=root))
-    for px in (-2.6, 1.6):
-        for py in (-2.3, 0.3, 2.9):
-            objs.append(add_box(f"ConsCol_{px}_{py}", (0.20, 0.20, 2.55), (px, py, 12.90), mat=m_bronze, parent=root))
-    # Ribbed vaulted conservatory roof
-    for ry in (-2.3, -1.0, 0.3, 1.6, 2.9):
-        arch_pts = [Vector((-2.6 + (i / 8.0) * 4.2, ry, 14.15 + math.sin((i / 8.0) * math.pi) * 0.95)) for i in range(9)]
-        objs.append(add_tube_curve(f"ConsRib_{ry}", arch_pts, 0.065, 8, m_bronze, root))
-    objs.append(add_box("ConsRidge", (0.14, 5.4, 0.14), (-0.5, 0.3, 15.10), mat=m_teal_trim, parent=root))
+    # ---- FLANKING WINGS: Projecting Hexagonal Oriel Bays, Emerald/Amber Windows & Dormers ----
+    # East Wing (+X) facing Main Street: Cantilevered Oriel Bay + Recessed Windows + Dormers
+    add_oriel_bay(objs, "HeroOrielE", (hw - 0.04, 1.45, 5.4), 0.0, 2.35, 3.6, m_plaster, m_trim, m_bronze, m_emerald, m_slate, root)
+    add_recessed_window_unit(objs, "HeroWinE1", (hw, -1.15, 6.9), "x", 1, 1.15, 2.15, m_bronze, m_trim, m_glass, m_emerald, m_curtain, root)
+    add_recessed_window_unit(objs, "HeroWinE2", (hw, 3.65, 6.9), "x", 1, 1.15, 2.15, m_bronze, m_trim, m_glass, m_amber_win, m_curtain, root)
+    # Ground floor warm illuminated display windows along East & South wings
+    add_recessed_window_unit(objs, "HeroShopE1", (hw, 0.85, 2.2), "x", 1, 2.45, 2.55, m_bronze, m_trim, m_glass, m_amber_win, m_curtain, root)
+    add_recessed_window_unit(objs, "HeroShopE2", (hw, 3.55, 2.2), "x", 1, 1.85, 2.55, m_bronze, m_trim, m_glass, m_emerald, m_curtain, root)
+    add_recessed_window_unit(objs, "HeroShopS1", (-1.8, -hd, 2.2), "y", -1, 2.25, 2.55, m_bronze, m_trim, m_glass, m_amber_win, m_curtain, root)
+    add_recessed_window_unit(objs, "HeroWinS1", (-2.1, -hd, 6.9), "y", -1, 1.20, 2.15, m_bronze, m_trim, m_glass, m_emerald, m_curtain, root)
+
+    # Triangular Roof Dormers protruding from the steep slate mansard
+    add_dormer_gable(objs, "DormE1", (hw - 0.55, -0.8, 10.95), 0.0, 1.25, 1.45, m_trim, m_slate, m_emerald, root)
+    add_dormer_gable(objs, "DormE2", (hw - 0.55, 1.45, 10.95), 0.0, 1.25, 1.45, m_trim, m_slate, m_emerald, root)
+    add_dormer_gable(objs, "DormS1", (-2.0, -hd + 0.55, 10.95), -math.pi * 0.5, 1.25, 1.45, m_trim, m_slate, m_amber_win, root)
 
     # Sign mounting brackets on East facade
     for bz in (6.4, 9.8):
-        objs.append(add_box(f"SignBracket_{bz}", (1.30, 0.12, 0.12), (W / 2 + 0.65, -D / 2 + 0.55, bz), mat=m_bronze, parent=root))
+        objs.append(add_box(f"SignBracket_{bz}", (1.30, 0.12, 0.12), (hw + 0.65, -hd + 0.55, bz), mat=m_iron, parent=root))
 
     auto_uv_and_smooth(objs)
     save_and_export("hero_building_corner")
 
 
 # ===========================================================================
-# 2. WARM MIST CAFE BUILDING (B5 - 暖雾咖啡)
-#    Warm ochre brick, arched ground-floor cafe windows, striped brass awning,
-#    2F bay window with shutters, and sloped standing-seam zinc mansard roof!
+# 2. STEEP-GABLED CAFE TOWNHOUSE (B5 - 暖雾咖啡)
+#    True 50° steep pitched gable roof facing Main Street, cantilevered
+#    hexagonal oriel bay window, warm amber Art-Deco shopfront & striped awning.
 # ===========================================================================
 def build_cafe_building():
     clear_scene()
     root = bpy.data.objects.new("CafeBuildingRoot", None)
     bpy.context.collection.objects.link(root)
 
-    m_brick = make_pbr_mat("OchreBrick", (0.36, 0.25, 0.20), roughness=0.80, metallic=0.02)
-    m_plinth = make_pbr_mat("CafePlinth", (0.14, 0.13, 0.14), roughness=0.58, metallic=0.05)
-    m_trim = make_pbr_mat("CreamStoneTrim", (0.52, 0.45, 0.37), roughness=0.52, metallic=0.10)
-    m_zinc = make_pbr_mat("StandingSeamZinc", (0.16, 0.19, 0.24), roughness=0.38, metallic=0.72)
-    m_bronze = make_pbr_mat("CafeBronze", (0.15, 0.13, 0.11), roughness=0.30, metallic=0.84)
-    m_shutter = make_pbr_mat("ForestShutter", (0.12, 0.24, 0.20), roughness=0.62, metallic=0.04)
-    m_awning_a = make_pbr_mat("AwningTerracotta", (0.52, 0.20, 0.18), roughness=0.78)
-    m_awning_b = make_pbr_mat("AwningCream", (0.76, 0.66, 0.52), roughness=0.78)
-    m_glass = make_pbr_mat("CafeGlass", (0.18, 0.24, 0.30), roughness=0.08, metallic=0.18, alpha=0.38)
-    m_warm_int = make_pbr_mat("CafeWarmGlow", (0.98, 0.70, 0.34), roughness=0.4,
-                              emission_color=(0.98, 0.68, 0.30), emission_strength=1.55)
-    m_curtain = make_pbr_mat("CafeCurtain", (0.32, 0.20, 0.16), roughness=0.85)
+    m_brick = make_pbr_mat("OchreBrick", (0.42, 0.28, 0.23), roughness=0.80, metallic=0.02)
+    m_plinth = make_pbr_mat("CafePlinth", (0.16, 0.16, 0.20), roughness=0.58, metallic=0.05)
+    m_trim = make_pbr_mat("CreamStoneTrim", (0.56, 0.48, 0.40), roughness=0.52, metallic=0.10)
+    m_slate = make_pbr_mat("BlueSlateRoof", (0.16, 0.22, 0.34), roughness=0.42, metallic=0.24)
+    m_bronze = make_pbr_mat("CafeBronze", (0.20, 0.17, 0.14), roughness=0.30, metallic=0.84)
+    m_shutter = make_pbr_mat("ForestShutter", (0.12, 0.26, 0.22), roughness=0.62)
+    m_awning_a = make_pbr_mat("AwningTerracotta", (0.54, 0.20, 0.19), roughness=0.78)
+    m_awning_b = make_pbr_mat("AwningCream", (0.78, 0.68, 0.54), roughness=0.78)
+    m_glass = make_pbr_mat("CafeGlass", (0.18, 0.24, 0.32), roughness=0.08, metallic=0.18, alpha=0.36)
+    m_warm_int = make_pbr_mat("CafeWarmGlow", (1.0, 0.72, 0.34), roughness=0.4,
+                              emission_color=(1.0, 0.68, 0.28), emission_strength=1.55)
+    m_curtain = make_pbr_mat("CafeCurtain", (0.24, 0.18, 0.24), roughness=0.85)
 
     objs = []
-    W, D = 6.8, 8.4  # Front faces -X in glTF -> -X in Blender
+    W, D = 6.8, 8.4  # Front faces -X
 
-    # Granite plinth + main 2-story brick massing (Z = 0 to 7.6) + Mansard roof (Z = 7.6 to 10.6)
-    objs.append(add_box("CafePlinth", (W + 0.28, D + 0.28, 0.50), (0, 0, 0.25), mat=m_plinth, bevel=0.03, parent=root))
-    objs.append(add_box("CafeBody", (W, D, 7.4), (0, 0, 3.95), mat=m_brick, bevel=0.04, parent=root))
-    objs.append(add_box("CafeBelt1", (W + 0.42, D + 0.42, 0.28), (0, 0, 3.85), mat=m_trim, bevel=0.03, parent=root))
-    objs.append(add_box("CafeEave", (W + 0.58, D + 0.58, 0.32), (0, 0, 7.62), mat=m_trim, bevel=0.04, parent=root))
+    objs.append(add_box("CafePlinth", (W + 0.28, D + 0.28, 0.52), (0, 0, 0.26), mat=m_plinth, bevel=0.03, parent=root))
+    objs.append(add_box("CafeBody", (W, D, 7.35), (0, 0, 3.98), mat=m_brick, bevel=0.04, parent=root))
+    objs.append(add_box("CafeBelt1", (W + 0.44, D + 0.44, 0.28), (0, 0, 3.85), mat=m_trim, bevel=0.03, parent=root))
+    objs.append(add_box("CafeEave", (W + 0.56, D + 0.56, 0.32), (0, 0, 7.62), mat=m_trim, bevel=0.04, parent=root))
 
-    # Recessed Cafe Shopfront on -X facade with warm interior, espresso counter & striped fabric awning
+    # True Steep 50° Pitched Gable Roof (ridge along X so dramatic triangle gable faces Main Street!)
+    objs.append(add_pitched_gable_roof("CafeSteepGable", W, D, 4.35, 7.65, ridge_axis="x", overhang=0.45, mat=m_slate, parent=root))
+    # Gable attic rose/diamond window on -X gable face
+    objs.append(add_box("GableWinFrame", (0.28, 1.35, 1.35), (-W / 2 - 0.05, 0, 9.35), rot=(math.pi * 0.25, 0, 0), mat=m_trim, bevel=0.03, parent=root))
+    objs.append(add_box("GableWinGlow", (0.14, 0.92, 0.92), (-W / 2 - 0.14, 0, 9.35), rot=(math.pi * 0.25, 0, 0), mat=m_warm_int, parent=root))
+    # Roof ridge finial & tall ornate brick chimney
+    objs.append(add_cyl("GableFinial", 0.08, 0.02, 1.25, 8, (-W / 2 - 0.35, 0, 12.55), mat=m_bronze, parent=root))
+    objs.append(add_box("ChimneyStack", (1.1, 1.3, 2.8), (1.4, -2.2, 10.95), mat=m_brick, bevel=0.03, parent=root))
+    for cy in (-2.5, -1.9):
+        objs.append(add_cyl(f"ChimneyPot_{cy}", 0.16, 0.12, 0.60, 10, (1.4, cy, 12.60), mat=m_awning_a, parent=root))
+
+    # Ground-floor Cafe Shopfront + Striped Fabric Awning (-X)
     objs.append(add_box("CafeIntGlow", (0.20, D - 1.4, 3.05), (-W / 2 + 0.04, 0, 2.08), mat=m_warm_int, parent=root))
     objs.append(add_box("CafeFrontGlass", (0.05, D - 1.3, 3.05), (-W / 2 - 0.08, 0, 2.08), mat=m_glass, parent=root))
     for my in (-3.4, -1.7, 0.0, 1.7, 3.4):
         objs.append(add_box(f"CafePier_{my}", (0.38, 0.32, 3.35), (-W / 2 - 0.04, my, 2.15), mat=m_trim, bevel=0.02, parent=root))
-
-    # Striped fabric awning slats along -X facade
     stripes = 12
     sw = (D - 0.8) / stripes
     for i in range(stripes):
         sy = -(D - 0.8) / 2 + (i + 0.5) * sw
         objs.append(add_box(
-            f"AwningSlat_{i}", (1.35, sw + 0.01, 0.09), (-W / 2 - 0.62, sy, 3.55),
-            rot=(0, -0.26, 0), mat=m_awning_a if i % 2 == 0 else m_awning_b, bevel=0.015, parent=root
+            f"AwningSlat_{i}", (1.38, sw + 0.01, 0.09), (-W / 2 - 0.62, sy, 3.55),
+            rot=(0, -0.28, 0), mat=m_awning_a if i % 2 == 0 else m_awning_b, bevel=0.015, parent=root
         ))
-    # Brass awning valence & scroll brackets
-    objs.append(add_box("AwningValence", (0.06, D - 0.78, 0.20), (-W / 2 - 1.26, 0, 3.30), mat=m_awning_a, parent=root))
-    for by in (-3.2, 0.0, 3.2):
-        objs.append(add_tube_curve(f"AwningBrk_{by}", [(-W / 2, by, 2.85), (-W / 2 - 0.55, by, 3.15), (-W / 2 - 1.15, by, 3.38)], 0.025, 6, m_bronze, root))
+    objs.append(add_box("AwningValence", (0.06, D - 0.78, 0.22), (-W / 2 - 1.28, 0, 3.28), mat=m_awning_a, parent=root))
 
-    # 2F Recessed Windows with Forest-Green Shutters on -X facade
-    for wy in (-2.45, 0.0, 2.45):
+    # Cantilevered Hexagonal Oriel Bay Window on 2F (-X facade, center) + Shuttered flanking windows!
+    add_oriel_bay(objs, "CafeOriel2F", (-W / 2 + 0.04, 0.0, 4.95), math.pi, 2.25, 2.55, m_brick, m_trim, m_bronze, m_warm_int, m_slate, root)
+    for wy in (-2.75, 2.75):
         add_recessed_window_unit(
-            objs, f"CafeWin2F_{wy:.1f}", (-W / 2, wy, 5.75), "x", -1, 1.20, 1.78,
-            m_bronze, m_trim, m_glass, m_warm_int, m_curtain, root, has_balcony=(wy == 0.0)
+            objs, f"CafeWin2F_{wy:.1f}", (-W / 2, wy, 5.75), "x", -1, 1.12, 1.78,
+            m_bronze, m_trim, m_glass, m_warm_int, m_curtain, root
         )
-        # Paired shutters flanking each 2F window
-        objs.append(add_box(f"ShutL_{wy:.1f}", (0.08, 0.42, 1.74), (-W / 2 - 0.14, wy - 0.86, 5.75), mat=m_shutter, bevel=0.015, parent=root))
-        objs.append(add_box(f"ShutR_{wy:.1f}", (0.08, 0.42, 1.74), (-W / 2 - 0.14, wy + 0.86, 5.75), mat=m_shutter, bevel=0.015, parent=root))
-
-    # Sloped Standing-Seam Mansard Roof (tapered frustum built via bmesh)
-    bm_m = bmesh.new()
-    hw0, hd0 = W * 0.5 + 0.12, D * 0.5 + 0.12
-    hw1, hd1 = W * 0.5 - 0.85, D * 0.5 - 0.85
-    z0, z1 = 7.75, 10.45
-    b0 = [bm_m.verts.new((-hw0, -hd0, z0)), bm_m.verts.new((hw0, -hd0, z0)), bm_m.verts.new((hw0, hd0, z0)), bm_m.verts.new((-hw0, hd0, z0))]
-    t0 = [bm_m.verts.new((-hw1, -hd1, z1)), bm_m.verts.new((hw1, -hd1, z1)), bm_m.verts.new((hw1, hd1, z1)), bm_m.verts.new((-hw1, hd1, z1))]
-    for i in range(4):
-        ni = (i + 1) % 4
-        bm_m.faces.new((b0[i], b0[ni], t0[ni], t0[i]))
-    bm_m.faces.new(t0)
-    bm_m.faces.new(b0[::-1])
-    mmesh = bpy.data.meshes.new("MansardZinc")
-    bm_m.to_mesh(mmesh)
-    bm_m.free()
-    mobj = bpy.data.objects.new("MansardZinc", mmesh)
-    bpy.context.collection.objects.link(mobj)
-    mobj.data.materials.append(m_zinc)
-    mobj.parent = root
-    objs.append(mobj)
-
-    # Pedimented Dormer Windows protruding from Mansard roof (-X facade)
-    for dy in (-2.0, 2.0):
-        objs.append(add_box(f"DormerBox_{dy}", (1.05, 1.25, 1.55), (-W / 2 + 0.35, dy, 8.95), mat=m_trim, bevel=0.02, parent=root))
-        objs.append(add_box(f"DormerGlow_{dy}", (0.08, 0.88, 1.12), (-W / 2 - 0.18, dy, 8.95), mat=m_warm_int, parent=root))
-        objs.append(add_box(f"DormerCap_{dy}", (1.28, 1.48, 0.22), (-W / 2 + 0.30, dy, 9.78), mat=m_zinc, bevel=0.03, parent=root))
-
-    # Chimney stack + twin terracotta pots
-    objs.append(add_box("ChimneyStack", (1.1, 1.4, 1.8), (1.4, -1.8, 10.95), mat=m_brick, bevel=0.03, parent=root))
-    for cy in (-2.1, -1.5):
-        objs.append(add_cyl(f"ChimneyPot_{cy}", 0.16, 0.12, 0.55, 10, (1.4, cy, 12.10), mat=m_awning_a, parent=root))
+        objs.append(add_box(f"ShutL_{wy:.1f}", (0.08, 0.38, 1.74), (-W / 2 - 0.14, wy - 0.82, 5.75), mat=m_shutter, bevel=0.015, parent=root))
+        objs.append(add_box(f"ShutR_{wy:.1f}", (0.08, 0.38, 1.74), (-W / 2 - 0.14, wy + 0.82, 5.75), mat=m_shutter, bevel=0.015, parent=root))
 
     auto_uv_and_smooth(objs)
     save_and_export("building_cafe_corner")
 
 
 # ===========================================================================
-# 3. AZURE CERAMIC BOUTIQUE (B2 - West South Main Street)
-#    Distinct slate-blue fluted ceramic piers, tall ground-floor vitrine,
-#    cantilevered 2F wrought-iron balcony, copper cornice & rooftop skylight.
+# 3. STEEP-ROOFED SLATE & STONE BOUTIQUE (B2 - West South Main Street)
+#    Steep asymmetric gabled roof + dormers + cantilevered bay + glowing arch door.
 # ===========================================================================
 def build_boutique_west():
     clear_scene()
     root = bpy.data.objects.new("BoutiqueWestRoot", None)
     bpy.context.collection.objects.link(root)
 
-    m_ceramic = make_pbr_mat("SlateBlueCeramic", (0.20, 0.28, 0.36), roughness=0.38, metallic=0.12)
-    m_plinth = make_pbr_mat("DarkStonePlinth", (0.12, 0.14, 0.18), roughness=0.55, metallic=0.08)
-    m_trim = make_pbr_mat("WarmLimestoneTrim", (0.50, 0.44, 0.38), roughness=0.46, metallic=0.18)
-    m_bronze = make_pbr_mat("BoutiqueBronze", (0.14, 0.13, 0.12), roughness=0.28, metallic=0.86)
-    m_glass = make_pbr_mat("VitrineGlass", (0.16, 0.28, 0.34), roughness=0.08, metallic=0.20, alpha=0.36)
-    m_warm_int = make_pbr_mat("BoutiqueGlow", (0.98, 0.72, 0.38), roughness=0.42,
-                              emission_color=(0.98, 0.70, 0.34), emission_strength=1.45)
-    m_teal = make_pbr_mat("BoutiqueTeal", (0.14, 0.86, 0.82), roughness=0.22,
-                          emission_color=(0.12, 0.86, 0.82), emission_strength=1.7)
-    m_curtain = make_pbr_mat("BoutiqueCurtain", (0.18, 0.22, 0.30), roughness=0.82)
+    m_ceramic = make_pbr_mat("SlateBlueCeramic", (0.24, 0.30, 0.40), roughness=0.48, metallic=0.10)
+    m_plinth = make_pbr_mat("DarkStonePlinth", (0.14, 0.16, 0.22), roughness=0.58, metallic=0.06)
+    m_trim = make_pbr_mat("WarmLimestoneTrim", (0.54, 0.47, 0.40), roughness=0.48, metallic=0.14)
+    m_slate = make_pbr_mat("BlueSlateRoof", (0.15, 0.21, 0.33), roughness=0.42, metallic=0.22)
+    m_bronze = make_pbr_mat("BoutiqueBronze", (0.20, 0.17, 0.14), roughness=0.28, metallic=0.86)
+    m_glass = make_pbr_mat("VitrineGlass", (0.16, 0.28, 0.36), roughness=0.08, metallic=0.20, alpha=0.36)
+    m_warm_int = make_pbr_mat("BoutiqueGlow", (1.0, 0.74, 0.38), roughness=0.42,
+                              emission_color=(1.0, 0.70, 0.32), emission_strength=1.50)
+    m_teal = make_pbr_mat("BoutiqueTeal", (0.16, 0.90, 0.78), roughness=0.22,
+                          emission_color=(0.14, 0.90, 0.76), emission_strength=1.7)
+    m_curtain = make_pbr_mat("BoutiqueCurtain", (0.18, 0.22, 0.32), roughness=0.82)
 
     objs = []
     W, D = 7.4, 10.2  # Front faces +X
 
-    objs.append(add_box("BoutiquePlinth", (W + 0.30, D + 0.30, 0.48), (0, 0, 0.24), mat=m_plinth, bevel=0.03, parent=root))
-    objs.append(add_box("BoutiqueMass", (W, D, 10.2), (0, 0, 5.55), mat=m_ceramic, bevel=0.04, parent=root))
-    objs.append(add_box("BoutiqueBelt", (W + 0.44, D + 0.44, 0.30), (0, 0, 4.05), mat=m_trim, bevel=0.03, parent=root))
-    objs.append(add_box("BoutiqueCrown", (W + 0.62, D + 0.62, 0.40), (0, 0, 10.75), mat=m_trim, bevel=0.04, parent=root))
+    objs.append(add_box("BoutiquePlinth", (W + 0.30, D + 0.30, 0.52), (0, 0, 0.26), mat=m_plinth, bevel=0.03, parent=root))
+    objs.append(add_box("BoutiqueMass", (W, D, 8.65), (0, 0, 4.82), mat=m_ceramic, bevel=0.04, parent=root))
+    objs.append(add_box("BoutiqueBelt", (W + 0.46, D + 0.46, 0.30), (0, 0, 4.05), mat=m_trim, bevel=0.03, parent=root))
+    objs.append(add_box("BoutiqueEave", (W + 0.62, D + 0.62, 0.36), (0, 0, 9.15), mat=m_trim, bevel=0.04, parent=root))
 
-    # Fluted decorative vertical pilasters along +X facade
-    for py in (-4.4, -2.2, 0.0, 2.2, 4.4):
-        objs.append(add_box(f"Pilaster_{py}", (0.34, 0.42, 10.3), (W / 2 + 0.08, py, 5.55), mat=m_trim, bevel=0.03, parent=root))
+    # Steep Pitched Main Roof (ridge along Y) + Cross-Gable Dormer Bay facing Main Street (+X)
+    objs.append(add_pitched_gable_roof("BoutiqueMainRoof", W, D, 4.15, 9.18, ridge_axis="y", overhang=0.45, mat=m_slate, parent=root))
+    add_dormer_gable(objs, "BoutDorm1", (W / 2 - 0.45, -2.5, 9.35), 0.0, 1.55, 1.75, m_trim, m_slate, m_warm_int, root)
+    add_dormer_gable(objs, "BoutDorm2", (W / 2 - 0.45, 2.5, 9.35), 0.0, 1.55, 1.75, m_trim, m_slate, m_warm_int, root)
 
-    # Recessed shopfront vitrine (+X) with interior display pedestals & canopy
+    # Tapered stone buttresses & fluted pilasters along +X facade
+    for py in (-4.4, -2.1, 2.1, 4.4):
+        objs.append(add_box(f"Pilaster_{py}", (0.36, 0.42, 8.75), (W / 2 + 0.08, py, 4.80), mat=m_trim, bevel=0.03, parent=root))
+
+    # Recessed shopfront vitrine (+X) + sloped copper-teal rain canopy
     objs.append(add_box("VitrineInt", (0.20, D - 1.5, 3.15), (W / 2 - 0.02, 0, 2.15), mat=m_warm_int, parent=root))
     objs.append(add_box("VitrineGlass", (0.05, D - 1.4, 3.15), (W / 2 + 0.10, 0, 2.15), mat=m_glass, parent=root))
-    objs.append(add_box("BoutiqueCanopy", (1.35, D - 0.6, 0.14), (W / 2 + 0.68, 0, 3.85), rot=(0, 0.08, 0), mat=m_bronze, bevel=0.02, parent=root))
-    objs.append(add_box("BoutiqueCanopyGlow", (0.06, D - 0.8, 0.06), (W / 2 + 1.36, 0, 3.78), mat=m_teal, parent=root))
+    objs.append(add_box("BoutiqueCanopy", (1.42, D - 0.6, 0.14), (W / 2 + 0.68, 0, 3.78), rot=(0, 0.22, 0), mat=m_slate, bevel=0.02, parent=root))
+    objs.append(add_box("BoutiqueCanopyGlow", (0.06, D - 0.8, 0.06), (W / 2 + 1.38, 0, 3.60), mat=m_teal, parent=root))
 
-    # 2F & 3F Recessed Windows with balconies on 2F
-    for fi, fz in enumerate((5.85, 8.95)):
-        for wy in (-3.3, -1.1, 1.1, 3.3):
-            add_recessed_window_unit(
-                objs, f"BoutWin_{fi}_{wy:.1f}", (W / 2, wy, fz), "x", 1, 1.18, 1.82,
-                m_bronze, m_trim, m_glass, m_warm_int, m_curtain, root, has_balcony=(fi == 0)
-            )
-
-    # Rooftop parapet + pitched glass skylight
-    objs.append(add_box("ParapetTop", (W + 0.30, D + 0.30, 0.72), (0, 0, 11.25), mat=m_ceramic, bevel=0.03, parent=root))
-    objs.append(add_box("SkylightBase", (3.2, 4.6, 0.65), (-0.4, 0, 11.85), mat=m_bronze, bevel=0.03, parent=root))
-    objs.append(add_box("SkylightGlow", (2.8, 4.2, 0.55), (-0.4, 0, 12.18), mat=m_warm_int, bevel=0.04, parent=root))
+    # Cantilevered Hexagonal Oriel Bay (center 2F) + Recessed Balcony Windows flanking it!
+    add_oriel_bay(objs, "BoutOriel2F", (W / 2 - 0.04, 0.0, 4.85), 0.0, 2.55, 3.35, m_ceramic, m_trim, m_bronze, m_warm_int, m_slate, root)
+    for wy in (-3.25, 3.25):
+        add_recessed_window_unit(
+            objs, f"BoutWin_{wy:.1f}", (W / 2, wy, 6.45), "x", 1, 1.18, 2.05,
+            m_bronze, m_trim, m_glass, m_warm_int, m_curtain, root, has_balcony=True
+        )
 
     auto_uv_and_smooth(objs)
     save_and_export("building_boutique_west")
@@ -856,32 +1020,35 @@ def build_street_lamp():
 
 
 # ===========================================================================
-# 8. DISTANT LANDMARK SPIRE (P0.1 - 星穹塔)
+# 8. DISTANT GOTHIC-FANTASY CITADEL SILHOUETTE (星穹圣殿)
 # ===========================================================================
 def build_landmark_spire():
     clear_scene()
     root = bpy.data.objects.new("LandmarkSpireRoot", None)
     bpy.context.collection.objects.link(root)
 
-    m_body = make_pbr_mat("SpireSteel", (0.12, 0.15, 0.22), roughness=0.42, metallic=0.68)
-    m_teal = make_pbr_mat("SpireTeal", (0.16, 0.88, 0.86), roughness=0.22,
-                          emission_color=(0.14, 0.88, 0.86), emission_strength=2.1)
-    m_amber = make_pbr_mat("SpireAmber", (1.0, 0.70, 0.34), roughness=0.22,
-                           emission_color=(1.0, 0.68, 0.30), emission_strength=2.2)
-    m_violet = make_pbr_mat("SpireViolet", (0.58, 0.42, 0.94), roughness=0.22,
-                            emission_color=(0.56, 0.40, 0.92), emission_strength=1.9)
+    m_body = make_pbr_mat("CitadelMistBlue", (0.14, 0.21, 0.34), roughness=0.58, metallic=0.18)
+    m_roof = make_pbr_mat("CitadelSlate", (0.10, 0.16, 0.28), roughness=0.45, metallic=0.25)
+    m_teal = make_pbr_mat("CitadelTealGlow", (0.18, 0.90, 0.78), roughness=0.22,
+                          emission_color=(0.16, 0.90, 0.76), emission_strength=1.8)
+    m_amber = make_pbr_mat("CitadelAmberGlow", (1.0, 0.72, 0.34), roughness=0.22,
+                           emission_color=(1.0, 0.68, 0.28), emission_strength=1.9)
 
     objs = []
-    objs.append(add_box("SpireBase", (10.2, 10.2, 18.0), (0, 0, 9.0), mat=m_body, bevel=0.30, parent=root))
-    objs.append(add_box("SpireMid", (7.0, 7.0, 16.0), (0, 0, 25.0), mat=m_body, bevel=0.24, parent=root))
-    objs.append(add_cyl("SpireUpper", 3.5, 1.35, 15.0, 8, (0, 0, 40.0), mat=m_body, parent=root))
-    objs.append(add_cyl("SpireNeedle", 0.52, 0.08, 12.0, 8, (0, 0, 53.0), mat=m_teal, parent=root))
+    # Main cathedral keep & steep gable roof
+    objs.append(add_box("KeepBase", (13.0, 10.0, 22.0), (0, 0, 11.0), mat=m_body, bevel=0.25, parent=root))
+    objs.append(add_pitched_gable_roof("KeepGable", 13.0, 10.0, 9.5, 21.8, ridge_axis="y", overhang=0.5, mat=m_roof, parent=root))
+    # Tall central gothic bell-tower & pointed spire
+    objs.append(add_box("CentralTower", (6.2, 6.2, 18.0), (0, 0, 31.0), mat=m_body, bevel=0.18, parent=root))
+    objs.append(add_cyl("CentralSpire", 4.1, 0.12, 19.0, 6, (0, 0, 49.0), mat=m_roof, parent=root))
+    # Glowing tall gothic rose & lancet windows
+    objs.append(add_box("KeepLancetC", (1.4, 10.3, 9.5), (0, 0, 14.5), mat=m_amber, parent=root))
+    objs.append(add_box("TowerLancet", (1.2, 6.5, 7.5), (0, 0, 33.0), mat=m_teal, parent=root))
 
-    for z, r, mat in ((18.2, 5.5, m_amber), (33.2, 3.9, m_teal), (45.8, 2.9, m_violet)):
-        objs.append(add_cyl(f"CrownRing_{z}", r, r, 0.65, 16, (0, 0, z), mat=mat, parent=root))
-    for ang in (0, math.pi / 2, math.pi, 3 * math.pi / 2):
-        cx, cy = math.cos(ang) * 3.55, math.sin(ang) * 3.55
-        objs.append(add_box(f"Flute_{ang:.1f}", (0.36, 0.36, 28.5), (cx, cy, 19.0), mat=m_amber, parent=root))
+    # 4 Flanking pointed corner turrets for unmistakable fantasy castle skyline
+    for tx, ty, th in ((-7.2, -3.2, 26.0), (7.2, -3.2, 28.0), (-5.5, 3.8, 32.0), (5.5, 3.8, 30.0)):
+        objs.append(add_cyl(f"Turret_{tx}_{ty}", 2.2, 2.0, th, 8, (tx, ty, th * 0.5), mat=m_body, parent=root))
+        objs.append(add_cyl(f"TurretCap_{tx}_{ty}", 2.55, 0.08, 10.5, 8, (tx, ty, th + 5.1), mat=m_roof, parent=root))
 
     auto_uv_and_smooth(objs)
     save_and_export("landmark_spire")

@@ -78,8 +78,8 @@ function applyPixelRatio() {
 applyPixelRatio();
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0d1730);
-scene.fog = new THREE.FogExp2(0x101c38, 0.0095);
+scene.background = new THREE.Color(0x13244a);
+scene.fog = new THREE.FogExp2(0x1b2e59, 0.0082);
 
 // Procedural Twilight + Warm Street Bounce PMREM Environment Map (gives realistic metallic/wet reflections)
 function buildNightEnvironment() {
@@ -89,9 +89,9 @@ function buildNightEnvironment() {
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     uniforms: {
-      topColor: { value: new THREE.Color(0x0b1633) },
-      horizonColor: { value: new THREE.Color(0x28365c) },
-      bottomColor: { value: new THREE.Color(0x3a2824) }, // Warm street bounce
+      topColor: { value: new THREE.Color(0x10224d) },
+      horizonColor: { value: new THREE.Color(0x36528a) },
+      bottomColor: { value: new THREE.Color(0x4d342a) }, // Warm street bounce
     },
     vertexShader: `
       varying vec3 vWorldPos;
@@ -109,19 +109,19 @@ function buildNightEnvironment() {
       void main() {
         float h = normalize(vWorldPos).y;
         vec3 col = h >= 0.0
-          ? mix(horizonColor, topColor, pow(h, 0.6))
-          : mix(horizonColor, bottomColor, pow(-h, 0.55));
+          ? mix(horizonColor, topColor, pow(h, 0.58))
+          : mix(horizonColor, bottomColor, pow(-h, 0.52));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
   envScene.add(new THREE.Mesh(skyGeo, skyMat));
 
-  // Add subtle glowing neon reflector cards in env map so wet puddles catch warm & teal highlights
+  // Luminous reflector cards in env map so wet puddles & brass catch emerald, teal, and warm gold
   const cards = [
-    { c: 0xffb362, p: [-12, 4, 8] },
+    { c: 0xffb85c, p: [-12, 4, 8] },
+    { c: 0x36f296, p: [-10, 6, -4] },
     { c: 0x36e6d8, p: [10, 5, -6] },
-    { c: 0xff6e75, p: [-10, 6, -10] },
     { c: 0xffcf82, p: [12, 4, 12] },
   ];
   for (const card of cards) {
@@ -135,16 +135,17 @@ function buildNightEnvironment() {
   scene.environment = rt.texture;
   pmrem.dispose();
 
-  // Visible Twilight Sky Dome with subtle warm city-horizon glow & soft stars
-  const domeGeo = new THREE.SphereGeometry(125, 28, 18);
+  // Arcane-inspired Moonlit Twilight Sky Dome with Huge Luminous Full Moon & Painted Mist Clouds
+  const domeGeo = new THREE.SphereGeometry(128, 32, 20);
   const domeMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
     uniforms: {
-      zenith: { value: new THREE.Color(0x091229) },
-      midSky: { value: new THREE.Color(0x16254a) },
-      horizon: { value: new THREE.Color(0x3a2d44) },
+      zenith: { value: new THREE.Color(0x0c1b44) },
+      midSky: { value: new THREE.Color(0x1f3a75) },
+      horizon: { value: new THREE.Color(0x475c8f) },
+      moonDir: { value: new THREE.Vector3(-0.18, 0.28, -0.94).normalize() },
     },
     vertexShader: `
       varying vec3 vDir;
@@ -157,18 +158,44 @@ function buildNightEnvironment() {
       uniform vec3 zenith;
       uniform vec3 midSky;
       uniform vec3 horizon;
+      uniform vec3 moonDir;
       varying vec3 vDir;
       float hash(vec2 p) {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
       }
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
       void main() {
         float h = clamp(vDir.y, 0.0, 1.0);
-        vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.24, h));
-        col = mix(col, zenith, smoothstep(0.20, 0.78, h));
-        // Subtle crisp starfield in upper sky
-        vec2 uv = floor(vec2(atan(vDir.z, vDir.x), asin(vDir.y)) * 95.0);
-        float s = step(0.994, hash(uv)) * smoothstep(0.18, 0.55, h);
-        col += vec3(0.92, 0.95, 1.0) * s * 0.65;
+        vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.28, h));
+        col = mix(col, zenith, smoothstep(0.24, 0.82, h));
+
+        // Soft painterly sky mist clouds
+        vec2 cloudUv = vec2(atan(vDir.z, vDir.x) * 2.2, vDir.y * 5.0);
+        float c1 = noise(cloudUv * 2.4);
+        float c2 = noise(cloudUv * 5.2 + 3.1);
+        float cloud = smoothstep(0.42, 0.82, c1 * 0.65 + c2 * 0.35) * smoothstep(0.02, 0.22, h) * smoothstep(0.68, 0.25, h);
+        col = mix(col, vec3(0.32, 0.50, 0.82), cloud * 0.42);
+
+        // Huge luminous full moon & atmospheric moon-halo behind the Gothic Citadel!
+        float md = dot(normalize(vDir), moonDir);
+        float moonHalo = pow(max(md, 0.0), 12.0) * 0.58 + pow(max(md, 0.0), 48.0) * 0.45;
+        float moonDisc = smoothstep(0.9942, 0.9956, md);
+        col += vec3(0.55, 0.78, 1.0) * moonHalo;
+        col = mix(col, vec3(0.96, 0.98, 1.0), moonDisc);
+
+        // Crisp starfield in upper sky
+        vec2 suv = floor(vec2(atan(vDir.z, vDir.x), asin(vDir.y)) * 105.0);
+        float s = step(0.993, hash(suv)) * smoothstep(0.16, 0.52, h);
+        col += vec3(0.90, 0.95, 1.0) * s * 0.72;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -823,8 +850,12 @@ function startLoop() {
       saveState();
     }
 
-    // 6. Render & Telemetry
+    // 6. Render Planar Wet-Puddle Reflection + Main Scene & Telemetry
     if (!skipNextRender) {
+      if (worldRefs && worldRefs.reflector) {
+        worldRefs.reflector.enabled = currentQuality === 'high';
+        worldRefs.reflector.update(renderer, scene, camera, now * 0.001);
+      }
       renderer.render(scene, camera);
     }
     fpsFrames++;

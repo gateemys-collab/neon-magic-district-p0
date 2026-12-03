@@ -10,7 +10,11 @@ import {
   createShopfrontInteriorTexture,
   createUpperWindowTexture,
   createGlowSpriteTexture,
+  createPainterlyPlasterTexture,
+  createSlateRoofTexture,
+  createPuddleMaskTexture,
 } from './textures.js';
+import { WetPuddleReflector } from './reflector.js';
 
 const loader = new GLTFLoader();
 
@@ -46,7 +50,6 @@ function mergeStaticGLB(root) {
     const mat = obj.material;
     const g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
     g.applyMatrix4(obj.matrixWorld);
-    // Normalize attributes so mergeGeometries succeeds cleanly
     if (!g.attributes.normal) g.computeVertexNormals();
     if (!g.attributes.uv) {
       const cnt = g.attributes.position.count;
@@ -64,9 +67,10 @@ function mergeStaticGLB(root) {
   const mergedGroup = new THREE.Group();
   mergedGroup.name = root.name + '_Merged';
   const shopIntTex = createShopfrontInteriorTexture('#ffb864');
-  const brickTex = createFacadeTexture('#6a4c3e', 'brick');
-  const stoneTex = createFacadeTexture('#57524f', 'stone');
-  const ceramicTex = createFacadeTexture('#3d546a', 'tile');
+  const plasterTex = createPainterlyPlasterTexture('#8e6c5c');
+  const brickTex = createPainterlyPlasterTexture('#7d5446');
+  const slateTex = createSlateRoofTexture();
+  const ceramicTex = createPainterlyPlasterTexture('#485c7a');
 
   for (const [mat, geos] of buckets.entries()) {
     const merged = mergeGeometries(geos, false);
@@ -76,13 +80,16 @@ function mergeStaticGLB(root) {
         mat.map = shopIntTex;
         mat.emissiveMap = shopIntTex;
         mat.emissive = new THREE.Color(0xffffff);
-        mat.emissiveIntensity = 0.95;
+        mat.emissiveIntensity = 1.05;
+        mat.needsUpdate = true;
+      } else if (mName.includes('PainterlyPlasterWarm')) {
+        mat.map = plasterTex;
         mat.needsUpdate = true;
       } else if (mName.includes('OchreBrick')) {
         mat.map = brickTex;
         mat.needsUpdate = true;
-      } else if (mName.includes('LimestoneWarm')) {
-        mat.map = stoneTex;
+      } else if (mName.includes('BlueSlateRoof')) {
+        mat.map = slateTex;
         mat.needsUpdate = true;
       } else if (mName.includes('SlateBlueCeramic')) {
         mat.map = ceramicTex;
@@ -830,7 +837,42 @@ export async function buildDistrictWorld(scene, collision, ambient, quality = 'h
   scene.add(dock2F);
   addHalo(-8.15, 6.95, 0.5, 1.7, true);
 
-  // Warm Street Lamps along Main Street & Plaza with soft glow halos
+  // Volumetric warm light cone shader for Street Lamps (soft atmospheric haze)
+  const lampConeGeo = new THREE.ConeGeometry(2.1, 4.1, 16, 1, true);
+  const lampConeMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uColor: { value: new THREE.Color(0xffbe68) },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mvPos.xyz);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      void main() {
+        float vert = smoothstep(0.0, 0.85, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
+        float edge = pow(abs(dot(vNormal, vViewDir)), 1.6);
+        gl_FragColor = vec4(uColor, vert * edge * 0.16);
+      }
+    `,
+  });
+
+  // Warm Street Lamps along Main Street & Plaza with soft glow halos + volumetric cones
   const lampSpecs = [
     [-5.4, 15.5, 0],
     [5.4, 14.0, Math.PI],
@@ -844,9 +886,18 @@ export async function buildDistrictWorld(scene, collision, ambient, quality = 'h
     lamp.position.set(lx, 0, lz);
     lamp.rotation.y = lrot;
     scene.add(lamp);
-    const dir = lrot === 0 ? 0.85 : -0.85;
-    addHalo(lx + dir, 3.98, lz, 2.1, false);
+    const dir = lrot === 0 ? 0.90 : -0.90;
+    addHalo(lx + dir, 3.94, lz, 2.25, false);
+    const cone = new THREE.Mesh(lampConeGeo, lampConeMat);
+    cone.position.set(lx + dir, 1.95, lz);
+    scene.add(cone);
   }
+
+  // Real Planar Wet-Puddle Reflector across Main Street & Plaza
+  const puddleMask = createPuddleMaskTexture();
+  const reflector = new WetPuddleReflector(15.5, 34.0, puddleMask, quality === 'high' ? 512 : 256);
+  reflector.mesh.position.set(0.2, 0.024, 1.2);
+  scene.add(reflector.mesh);
 
   // Plaza Benches & Planter Bollards
   for (const [bx, bz, ry] of [[5.6, -5.5, Math.PI / 2], [1.5, -10.4, 0]]) {
@@ -880,19 +931,18 @@ export async function buildDistrictWorld(scene, collision, ambient, quality = 'h
     ambient.registerLantern(pivot, i * 1.1);
   }
 
-  // Distant Skyline Landmark Spire (星穹塔) + Atmospheric Crown Halo + Flanking Towers
-  landmarkSpireGLB.position.set(0, 0, -50);
-  landmarkSpireGLB.scale.setScalar(1.22);
+  // Distant Gothic-Fantasy Citadel Silhouette (星穹圣殿) + Atmospheric Mist Glow
+  landmarkSpireGLB.position.set(-2.5, 0, -54);
+  landmarkSpireGLB.scale.setScalar(1.32);
   scene.add(landmarkSpireGLB);
-  addHalo(0, 56, -50, 18.0, true);
-  addHalo(0, 40, -50, 14.0, false);
+  addHalo(-2.5, 42, -56, 38.0, true);
 
-  const farTowerMat = new THREE.MeshStandardMaterial({ color: 0x131b2e, roughness: 0.72, metalness: 0.2 });
-  const farWinMat = new THREE.MeshBasicMaterial({ color: 0x7a96c8 });
+  const farTowerMat = new THREE.MeshStandardMaterial({ color: 0x1b2b4a, roughness: 0.72, metalness: 0.15 });
+  const farWinMat = new THREE.MeshBasicMaterial({ color: 0x8bb6e8 });
   const skylineSpecs = [
     [-26, -54, 11, 10, 32],
-    [-15, -62, 10, 10, 42],
-    [16, -60, 12, 11, 38],
+    [-16, -62, 10, 10, 40],
+    [16, -60, 12, 11, 36],
     [28, -52, 11, 10, 29],
     [-34, -36, 12, 12, 24],
     [35, -38, 12, 12, 26],
@@ -912,7 +962,7 @@ export async function buildDistrictWorld(scene, collision, ambient, quality = 'h
   // Hero vertical coral-amber sign on Hero Corner Building (mounted to Blender brackets!)
   addNeonSign(scene, ambient, {
     x: -7.1, y: 8.1, z: -8.6, rotY: Math.PI / 2,
-    w: 1.35, h: 4.1, text: '星灯工坊', border: '#ff6e75', glow: '#ffe1a8', vertical: true, icon: '✦', breathePhase: 0.2,
+    w: 1.35, h: 4.1, text: '星灯工坊', border: '#38f09c', glow: '#e8fff3', vertical: true, icon: '✦', breathePhase: 0.2,
   });
   // Cafe horizontal storefront sign on East South Cafe (cleanly clear of 2F balcony)
   addNeonSign(scene, ambient, {
@@ -941,14 +991,14 @@ export async function buildDistrictWorld(scene, collision, ambient, quality = 'h
   });
 
   // -------------------------------------------------------------------------
-  // 6. LIGHTING ARCHITECTURE (Warm Commercial + Teal Magic + Cool Twilight Sky)
+  // 6. LIGHTING ARCHITECTURE (Arcane Cobalt-Blue Sky + Warm Honey Street + Emerald Focal)
   // -------------------------------------------------------------------------
-  const hemi = new THREE.HemisphereLight(0x4a6aa8, 0x3b2a26, 0.95);
+  const hemi = new THREE.HemisphereLight(0x5d88d6, 0x4f352a, 1.18);
   scene.add(hemi);
 
   // Soft moonlight directional shadow caster (tight shadow frustum per threejs-haussmann-pbr)
-  const moonDir = new THREE.DirectionalLight(0x9ab8f0, 0.92);
-  moonDir.position.set(18, 34, 16);
+  const moonDir = new THREE.DirectionalLight(0xa6c8ff, 1.05);
+  moonDir.position.set(16, 36, 18);
   moonDir.castShadow = true;
   moonDir.shadow.mapSize.set(quality === 'high' ? 1024 : 512, quality === 'high' ? 1024 : 512);
   moonDir.shadow.camera.left = -26;
@@ -961,16 +1011,16 @@ export async function buildDistrictWorld(scene, collision, ambient, quality = 'h
   moonDir.shadow.bias = -0.0004;
   scene.add(moonDir);
 
-  // 4 strategic local fill lights (budgeted for mobile/desktop performance)
+  // 4 strategic local fill lights (Warm Honey Street + Emerald Hero Corner + Teal Plaza + Cozy Alley)
   const localLights = [
-    { color: 0xffb362, intensity: 5.4, dist: 24, pos: [0.0, 4.8, 12.0] },   // Main Street warm commercial wash
-    { color: 0xff8c78, intensity: 5.0, dist: 22, pos: [-5.5, 5.2, -4.5] },  // Hero Corner warm-coral wash
-    { color: 0x36e6d8, intensity: 4.6, dist: 22, pos: [1.5, 5.5, -7.5] },   // Plaza & Ribbon teal magic wash
-    { color: 0xffb86c, intensity: 4.8, dist: 22, pos: [13.5, 6.2, 2.5] },   // Side Alley & Rooftop warm wash
+    { color: 0xffb85c, intensity: 6.2, dist: 25, pos: [0.0, 4.8, 12.2] },   // Main Street warm honey wash
+    { color: 0x36f296, intensity: 6.0, dist: 22, pos: [-6.8, 4.8, 0.2] },   // Hero Chamfer Corner emerald focal wash!
+    { color: 0x34e2d4, intensity: 4.8, dist: 22, pos: [1.5, 5.5, -7.5] },   // Plaza & Ribbon teal magic wash
+    { color: 0xffb664, intensity: 5.2, dist: 24, pos: [13.5, 6.2, 2.5] },   // Side Alley & Rooftop warm wash
   ];
   const pointLights = [];
   for (const cfg of localLights) {
-    const pl = new THREE.PointLight(cfg.color, cfg.intensity, cfg.dist, 1.45);
+    const pl = new THREE.PointLight(cfg.color, cfg.intensity, cfg.dist, 1.4);
     pl.position.set(...cfg.pos);
     scene.add(pl);
     pointLights.push(pl);
@@ -982,5 +1032,6 @@ export async function buildDistrictWorld(scene, collision, ambient, quality = 'h
     occludableBuildings,
     moonDir,
     pointLights,
+    reflector,
   };
 }

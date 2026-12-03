@@ -527,3 +527,149 @@ export function createGlowSpriteTexture(innerHex = '#ffe2a8', midHex = '#ff9f4d'
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+/**
+ * Hand-painted Arcane/stylized plaster-over-brick masonry texture:
+ * warm painterly brush strokes, exposed weathered brick patches, cool shadow patina.
+ */
+export function createPainterlyPlasterTexture(baseHex = '#8c6958') {
+  const size = 512;
+  const rng = mulberry32(8842);
+  const c = makeCanvas(size, size);
+  const ctx = c.getContext('2d');
+
+  // Rich base wash
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, size, size);
+
+  // Broad painterly brush strokes (warm ochre + muted rose + cool slate undertones)
+  const tones = [
+    'rgba(182, 132, 98, 0.24)',
+    'rgba(130, 88, 76, 0.24)',
+    'rgba(74, 88, 128, 0.16)',
+    'rgba(218, 174, 132, 0.18)',
+  ];
+  for (let i = 0; i < 240; i++) {
+    ctx.fillStyle = tones[Math.floor(rng() * tones.length)];
+    const x = rng() * size;
+    const y = rng() * size;
+    const bw = 28 + rng() * 90;
+    const bh = 12 + rng() * 44;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate((rng() - 0.5) * 0.35);
+    ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
+    ctx.restore();
+  }
+
+  // Exposed weathered terracotta brick clusters peeking through plaster
+  const patches = [
+    { x: 95, y: 140, w: 120, h: 90 },
+    { x: 330, y: 310, w: 140, h: 105 },
+    { x: 180, y: 390, w: 110, h: 80 },
+  ];
+  for (const p of patches) {
+    for (let ry = p.y; ry < p.y + p.h; ry += 16) {
+      const off = ((ry / 16) % 2) * 18;
+      for (let rx = p.x; rx < p.x + p.w; rx += 36) {
+        if (rng() < 0.32) continue;
+        ctx.fillStyle = rng() > 0.5 ? 'rgba(136, 72, 58, 0.72)' : 'rgba(104, 56, 48, 0.68)';
+        ctx.fillRect(rx + off, ry, 32, 13);
+        ctx.strokeStyle = 'rgba(38, 28, 34, 0.45)';
+        ctx.strokeRect(rx + off, ry, 32, 13);
+      }
+    }
+  }
+
+  // Soft vertical AO & rain-weathering gradient (darker at top eave and damp base)
+  const ao = ctx.createLinearGradient(0, 0, 0, size);
+  ao.addColorStop(0.0, 'rgba(20, 28, 52, 0.36)');
+  ao.addColorStop(0.22, 'rgba(20, 28, 52, 0.0)');
+  ao.addColorStop(0.78, 'rgba(20, 28, 52, 0.0)');
+  ao.addColorStop(1.0, 'rgba(16, 22, 42, 0.42)');
+  ctx.fillStyle = ao;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1.5, 1.5);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Overlapping stylized blue-slate roof shingles with cobalt painterly highlights.
+ */
+export function createSlateRoofTexture() {
+  const size = 256;
+  const rng = mulberry32(5519);
+  const c = makeCanvas(size, size);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#243554';
+  ctx.fillRect(0, 0, size, size);
+
+  const shW = 32;
+  const shH = 24;
+  for (let row = 0; row < size / shH + 1; row++) {
+    const off = (row % 2) * (shW * 0.5);
+    for (let x = -shW; x < size + shW; x += shW) {
+      const shade = Math.floor((rng() - 0.5) * 32);
+      ctx.fillStyle = `rgb(${38 + shade}, ${58 + shade}, ${92 + shade})`;
+      ctx.fillRect(x + off + 1, row * shH + 1, shW - 2, shH - 2);
+      // Soft moonlight highlight along bottom shingle edge
+      ctx.fillStyle = 'rgba(130, 172, 235, 0.16)';
+      ctx.fillRect(x + off + 2, row * shH + shH - 4, shW - 4, 2);
+      ctx.strokeStyle = 'rgba(10, 16, 30, 0.55)';
+      ctx.strokeRect(x + off, row * shH, shW, shH);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Organic wet-puddle mask texture (white = mirror puddle, black = dry matte cobblestone)
+ * for the Planar Wet-Puddle Reflector along Main Street & Central Plaza.
+ */
+export function createPuddleMaskTexture() {
+  const w = 512;
+  const h = 512;
+  const c = makeCanvas(w, h);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, w, h);
+
+  // Place generous organic rain puddles along Main Street & in front of Hero Corner / Plaza
+  const blobs = [
+    { x: 256, y: 345, rx: 135, ry: 78, rot: 0.08 }, // Main Street foreground puddle
+    { x: 185, y: 245, rx: 115, ry: 68, rot: -0.18 }, // Hero Corner emerald reflection puddle!
+    { x: 320, y: 205, rx: 110, ry: 62, rot: 0.22 }, // Plaza & Fish reflection puddle
+    { x: 240, y: 120, rx: 95, ry: 55, rot: -0.10 }, // North Plaza puddle
+    { x: 295, y: 425, rx: 95, ry: 48, rot: 0.14 },  // South entrance puddle
+  ];
+  for (const b of blobs) {
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.rot);
+    ctx.scale(1, b.ry / b.rx);
+    const g = ctx.createRadialGradient(0, 0, b.rx * 0.28, 0, 0, b.rx);
+    g.addColorStop(0.0, 'rgba(255,255,255,0.96)');
+    g.addColorStop(0.62, 'rgba(220,220,220,0.82)');
+    g.addColorStop(0.86, 'rgba(90,90,90,0.32)');
+    g.addColorStop(1.0, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, b.rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
