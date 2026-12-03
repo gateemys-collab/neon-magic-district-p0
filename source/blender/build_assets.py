@@ -349,61 +349,120 @@ def build_neon_fish():
         robj.parent = root
         objs.append(robj)
 
-    # Metallic Spine Keel & Boarding Saddle Platform on top of fish
+    # Metallic Spine Keel & Curved Artisanal Boarding Saddle on top of fish
     objs.append(add_box("SpineKeel", (0.10, 3.8, 0.14), (0, 0.3, 0.88), mat=m_frame, bevel=0.02, parent=root))
-    objs.append(add_box("SaddleDeck", (0.95, 1.35, 0.12), (0, 0.35, 0.98), mat=m_saddle, bevel=0.03, parent=root))
-    objs.append(add_box("SaddleRailL", (0.06, 1.25, 0.36), (-0.46, 0.35, 1.18), mat=m_frame, parent=root))
-    objs.append(add_box("SaddleRailR", (0.06, 1.25, 0.36), (0.46, 0.35, 1.18), mat=m_frame, parent=root))
-    objs.append(add_box("SaddleGlow", (0.86, 1.25, 0.04), (0, 0.35, 1.05), mat=m_neon_gold, parent=root))
+    objs.append(add_box("SaddleDeck", (1.02, 1.42, 0.12), (0, 0.35, 0.98), mat=m_saddle, bevel=0.04, parent=root))
+    objs.append(add_box("SaddleCushion", (0.86, 1.24, 0.06), (0, 0.35, 1.06), mat=m_neon_gold, bevel=0.02, parent=root))
+    for sx in (-0.49, 0.49):
+        objs.append(add_box(f"SaddleRail_{sx:.2f}", (0.05, 1.32, 0.05), (sx, 0.35, 1.34), mat=m_frame, bevel=0.01, parent=root))
+        for sy in (-0.22, 0.35, 0.92):
+            objs.append(add_cylinder(f"SaddlePost_{sx:.2f}_{sy:.2f}", 0.025, 0.34, 8, (sx, sy, 1.17), mat=m_frame, parent=root))
 
-    # Articulated Tail Fin (pivoted at Y = -1.95 for smooth swimming wave in Three.js)
+    # Helper: create gracefully curved lofted fin ribbon
+    def make_sculpted_fin(name, sections, mat, parent_obj):
+        # sections: list of (center_vec, span_vec, thickness)
+        bm_f = bmesh.new()
+        rings_f = []
+        for c, s, t in sections:
+            c_v = Vector(c)
+            s_v = Vector(s)
+            up = Vector((0, 0, t))
+            v0 = bm_f.verts.new(c_v - s_v * 0.5)
+            v1 = bm_f.verts.new(c_v + up)
+            v2 = bm_f.verts.new(c_v + s_v * 0.5)
+            v3 = bm_f.verts.new(c_v - up)
+            rings_f.append((v0, v1, v2, v3))
+        for i in range(len(rings_f) - 1):
+            r0, r1 = rings_f[i], rings_f[i + 1]
+            for j in range(4):
+                nj = (j + 1) % 4
+                bm_f.faces.new((r0[j], r0[nj], r1[nj], r1[j]))
+        bm_f.faces.new(rings_f[0][::-1])
+        bm_f.faces.new(rings_f[-1])
+        fmesh = bpy.data.meshes.new(name)
+        bm_f.to_mesh(fmesh)
+        bm_f.free()
+        fobj = bpy.data.objects.new(name, fmesh)
+        bpy.context.collection.objects.link(fobj)
+        fobj.data.materials.append(mat)
+        fobj.parent = parent_obj
+        return fobj
+
+    # Articulated Flowing Veil Tail Fin (pivoted at Y = -1.95)
     tail_pivot = bpy.data.objects.new("TailFinPivot", None)
     bpy.context.collection.objects.link(tail_pivot)
     tail_pivot.location = (0, -1.95, 0)
     tail_pivot.parent = root
 
-    bm_t = bmesh.new()
-    # Flowing forked ribbon tail
-    v0 = bm_t.verts.new((-0.05, 0.0, 0.14))
-    v1 = bm_t.verts.new((0.05, 0.0, 0.14))
-    v2 = bm_t.verts.new((-0.05, 0.0, -0.14))
-    v3 = bm_t.verts.new((0.05, 0.0, -0.14))
-    v4 = bm_t.verts.new((-0.02, -1.55, 1.25))
-    v5 = bm_t.verts.new((0.02, -1.55, 1.25))
-    v6 = bm_t.verts.new((-0.02, -0.85, 0.0))
-    v7 = bm_t.verts.new((0.02, -0.85, 0.0))
-    v8 = bm_t.verts.new((-0.02, -1.45, -1.10))
-    v9 = bm_t.verts.new((0.02, -1.45, -1.10))
-    # Upper lobe & lower lobe
-    bm_t.faces.new((v0, v1, v5, v4))
-    bm_t.faces.new((v0, v4, v6, v2))
-    bm_t.faces.new((v1, v3, v7, v5))
-    bm_t.faces.new((v2, v6, v8))
-    bm_t.faces.new((v3, v9, v7))
-    bm_t.faces.new((v2, v8, v9, v3))
-    bm_t.faces.new((v4, v5, v7, v6))
-    bm_t.faces.new((v6, v7, v9, v8))
-    tmesh = bpy.data.meshes.new("TailFinMesh")
-    bm_t.to_mesh(tmesh)
-    bm_t.free()
-    tail_obj = bpy.data.objects.new("TailFinMesh", tmesh)
-    bpy.context.collection.objects.link(tail_obj)
-    tail_obj.data.materials.append(m_neon_gold)
-    tail_obj.parent = tail_pivot
-    objs.append(tail_obj)
+    # Upper graceful ribbon lobe
+    upper_tail = make_sculpted_fin(
+        "TailUpperLobe",
+        [
+            ((0, 0.0, 0.04), (0, 0, 0.28), 0.05),
+            ((0, -0.55, 0.42), (0, 0, 0.62), 0.035),
+            ((0, -1.25, 0.92), (0, 0, 0.52), 0.025),
+            ((0, -2.05, 1.38), (0, 0, 0.16), 0.015),
+        ],
+        m_neon_gold,
+        tail_pivot,
+    )
+    # Lower graceful ribbon lobe
+    lower_tail = make_sculpted_fin(
+        "TailLowerLobe",
+        [
+            ((0, 0.0, -0.04), (0, 0, 0.26), 0.05),
+            ((0, -0.52, -0.36), (0, 0, 0.54), 0.035),
+            ((0, -1.18, -0.82), (0, 0, 0.44), 0.025),
+            ((0, -1.92, -1.22), (0, 0, 0.14), 0.015),
+        ],
+        m_neon_teal,
+        tail_pivot,
+    )
+    objs.extend([upper_tail, lower_tail])
 
-    # Articulated Pectoral Fins (Left & Right)
+    # Articulated Swept Pectoral Wings (Left & Right — organic manta/koi sweep)
     for side, sgn in (("LeftFinPivot", -1.0), ("RightFinPivot", 1.0)):
         fp = bpy.data.objects.new(side, None)
         bpy.context.collection.objects.link(fp)
-        fp.location = (sgn * 0.62, 0.75, -0.18)
+        fp.location = (sgn * 0.58, 0.85, -0.15)
         fp.parent = root
-        fin = add_box(f"{side}_Blade", (1.25, 0.75, 0.045), (sgn * 0.58, -0.22, -0.08),
-                      rot=(0.12, sgn * 0.25, sgn * -0.45), mat=m_neon_teal, bevel=0.015, parent=fp)
-        objs.append(fin)
+        wing = make_sculpted_fin(
+            f"{side}_Wing",
+            [
+                ((0.0, 0.0, 0.0), (0, 0.72, 0), 0.045),
+                ((sgn * 0.58, -0.25, -0.06), (0, 0.88, 0), 0.032),
+                ((sgn * 1.18, -0.68, -0.12), (0, 0.62, 0), 0.022),
+                ((sgn * 1.65, -1.18, -0.05), (0, 0.18, 0), 0.012),
+            ],
+            m_neon_teal,
+            fp,
+        )
+        wing_trim = make_sculpted_fin(
+            f"{side}_Trim",
+            [
+                ((0.0, 0.34, 0.02), (0, 0.08, 0), 0.02),
+                ((sgn * 0.62, 0.15, -0.04), (0, 0.07, 0), 0.018),
+                ((sgn * 1.22, -0.38, -0.10), (0, 0.06, 0), 0.015),
+                ((sgn * 1.65, -1.10, -0.05), (0, 0.04, 0), 0.01),
+            ],
+            m_neon_gold,
+            fp,
+        )
+        objs.extend([wing, wing_trim])
 
-    # Dorsal Ribbon Fin
-    objs.append(add_box("DorsalFin", (0.045, 1.55, 0.55), (0, -0.55, 1.02), rot=(-0.22, 0, 0), mat=m_neon_teal, bevel=0.015, parent=root))
+    # Swept Dorsal Ribbon Crest
+    dorsal = make_sculpted_fin(
+        "DorsalCrest",
+        [
+            ((0, -0.35, 0.86), (0, 0.55, 0), 0.04),
+            ((0, -0.82, 1.18), (0, 0.72, 0), 0.028),
+            ((0, -1.45, 1.42), (0, 0.45, 0), 0.018),
+            ((0, -1.95, 1.52), (0, 0.12, 0), 0.01),
+        ],
+        m_neon_teal,
+        root,
+    )
+    objs.append(dorsal)
 
     auto_uv_and_smooth(objs)
     save_and_export("neon_fish")
@@ -428,33 +487,77 @@ def build_bounce_flower():
                          emission_color=(1.0, 0.68, 0.24), emission_strength=1.75)
 
     objs = []
-    # Octagonal stepped stone planter
-    objs.append(add_cylinder("PlanterBase", 2.05, 0.36, 8, (0, 0, 0.18), mat=m_stone, parent=root))
-    objs.append(add_tapered_cyl("PlanterRim", 1.85, 1.98, 0.26, 8, (0, 0, 0.46), mat=m_bronze, parent=root))
-    objs.append(add_cylinder("CalyxCore", 1.05, 0.42, 16, (0, 0, 0.65), mat=m_bronze, parent=root))
+    # Octagonal stepped stone planter with recessed glowing teal trim
+    objs.append(add_cylinder("PlanterBase", 2.12, 0.34, 8, (0, 0, 0.17), mat=m_stone, parent=root))
+    objs.append(add_cylinder("PlanterTrimGlow", 1.98, 0.08, 8, (0, 0, 0.36), mat=m_petal_inner, parent=root))
+    objs.append(add_tapered_cyl("PlanterRim", 1.88, 2.02, 0.22, 8, (0, 0, 0.49), mat=m_bronze, parent=root))
+    objs.append(add_cylinder("CalyxCore", 1.08, 0.42, 16, (0, 0, 0.65), mat=m_bronze, parent=root))
 
     # Glowing Center Pad (moves vertically on bounce)
     pad_pivot = bpy.data.objects.new("CenterPadPivot", None)
     bpy.context.collection.objects.link(pad_pivot)
     pad_pivot.location = (0, 0, 0.88)
     pad_pivot.parent = root
-    objs.append(add_tapered_cyl("CenterPad", 0.96, 0.82, 0.22, 16, (0, 0, 0), mat=m_pad, parent=pad_pivot))
+    objs.append(add_tapered_cyl("CenterPad", 0.94, 0.78, 0.20, 20, (0, 0, 0), mat=m_pad, parent=pad_pivot))
 
-    # 8 Outer Petals with individual radial pivots so Three.js can open/close them smoothly
+    # Helper: sculpt an organic cupped, pointed lotus petal extending along +X
+    def make_lotus_petal(name, scale_len, scale_w, lift_z, mat, parent_obj):
+        bm_p = bmesh.new()
+        # (x_dist, half_width, z_center, cup_edge_lift, thickness)
+        prof = [
+            (0.00, 0.18 * scale_w, 0.00, 0.04, 0.045),
+            (0.42 * scale_len, 0.44 * scale_w, 0.18 * lift_z, 0.12, 0.04),
+            (0.95 * scale_len, 0.48 * scale_w, 0.48 * lift_z, 0.16, 0.032),
+            (1.42 * scale_len, 0.28 * scale_w, 0.76 * lift_z, 0.10, 0.022),
+            (1.76 * scale_len, 0.04 * scale_w, 0.94 * lift_z, 0.02, 0.012),
+        ]
+        rings_p = []
+        for x, hw, zc, cup, th in prof:
+            v_l = bm_p.verts.new((x, -hw, zc + cup))
+            v_ct = bm_p.verts.new((x, 0.0, zc + th))
+            v_r = bm_p.verts.new((x, hw, zc + cup))
+            v_cb = bm_p.verts.new((x, 0.0, zc - th))
+            rings_p.append((v_l, v_ct, v_r, v_cb))
+        for i in range(len(rings_p) - 1):
+            r0, r1 = rings_p[i], rings_p[i + 1]
+            for j in range(4):
+                nj = (j + 1) % 4
+                bm_p.faces.new((r0[j], r0[nj], r1[nj], r1[j]))
+        bm_p.faces.new(rings_p[0][::-1])
+        bm_p.faces.new(rings_p[-1])
+        pmesh = bpy.data.meshes.new(name)
+        bm_p.to_mesh(pmesh)
+        bm_p.free()
+        pobj = bpy.data.objects.new(name, pmesh)
+        bpy.context.collection.objects.link(pobj)
+        pobj.data.materials.append(mat)
+        pobj.parent = parent_obj
+        return pobj
+
+    # 8 Outer Sculpted Lotus Petals + 8 Staggered Inner Petals
     for i in range(8):
         angle = 2.0 * math.pi * i / 8.0
         pp = bpy.data.objects.new(f"PetalPivot_{i}", None)
         bpy.context.collection.objects.link(pp)
-        pp.location = (math.cos(angle) * 0.85, math.sin(angle) * 0.85, 0.72)
+        pp.location = (math.cos(angle) * 0.76, math.sin(angle) * 0.76, 0.72)
         pp.rotation_euler = (0, 0, angle)
         pp.parent = root
 
-        # Sculpted curved petal
-        p_main = add_box(f"PetalBlade_{i}", (1.15, 0.62, 0.10), (0.58, 0, 0.28),
-                         rot=(0, -0.42, 0), mat=m_petal_outer if i % 2 == 0 else m_petal_inner, bevel=0.035, parent=pp)
-        p_tip = add_box(f"PetalTip_{i}", (0.58, 0.42, 0.08), (1.28, 0, 0.56),
-                        rot=(0, -0.18, 0), mat=m_petal_inner if i % 2 == 0 else m_petal_outer, bevel=0.025, parent=pp)
-        objs.extend([p_main, p_tip])
+        outer = make_lotus_petal(
+            f"PetalOuter_{i}", 1.05, 1.05, 0.72,
+            m_petal_outer if i % 2 == 0 else m_petal_inner, pp
+        )
+        # Inner staggered secondary petal attached to same pivot for synchronized bloom
+        inner_piv = bpy.data.objects.new(f"PetalInnerSub_{i}", None)
+        bpy.context.collection.objects.link(inner_piv)
+        inner_piv.rotation_euler = (0, 0, math.pi / 8.0)
+        inner_piv.location = (0, 0, 0.14)
+        inner_piv.parent = pp
+        inner = make_lotus_petal(
+            f"PetalInner_{i}", 0.72, 0.82, 0.88,
+            m_petal_inner if i % 2 == 0 else m_petal_outer, inner_piv
+        )
+        objs.extend([outer, inner])
 
     auto_uv_and_smooth(objs)
     save_and_export("bounce_flower")

@@ -134,6 +134,46 @@ function buildNightEnvironment() {
   const rt = pmrem.fromScene(envScene, 0.04);
   scene.environment = rt.texture;
   pmrem.dispose();
+
+  // Visible Twilight Sky Dome with subtle warm city-horizon glow & soft stars
+  const domeGeo = new THREE.SphereGeometry(125, 28, 18);
+  const domeMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      zenith: { value: new THREE.Color(0x091229) },
+      midSky: { value: new THREE.Color(0x16254a) },
+      horizon: { value: new THREE.Color(0x3a2d44) },
+    },
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 zenith;
+      uniform vec3 midSky;
+      uniform vec3 horizon;
+      varying vec3 vDir;
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+      void main() {
+        float h = clamp(vDir.y, 0.0, 1.0);
+        vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.24, h));
+        col = mix(col, zenith, smoothstep(0.20, 0.78, h));
+        // Subtle crisp starfield in upper sky
+        vec2 uv = floor(vec2(atan(vDir.z, vDir.x), asin(vDir.y)) * 95.0);
+        float s = step(0.994, hash(uv)) * smoothstep(0.18, 0.55, h);
+        col += vec3(0.92, 0.95, 1.0) * s * 0.65;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  scene.add(new THREE.Mesh(domeGeo, domeMat));
 }
 buildNightEnvironment();
 

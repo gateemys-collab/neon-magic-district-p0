@@ -461,3 +461,69 @@ export function createShopfrontInteriorTexture(tint = '#ffb966') {
   tex.anisotropy = 4;
   return tex;
 }
+
+/**
+ * Warm lived-in upper-floor window texture with curtains, interior lamp glow,
+ * subtle bookshelf silhouettes, and cross-mullions (eliminates flat cream boxes).
+ */
+export function createUpperWindowTexture(tint = '#ffcf86') {
+  const w = 128;
+  const h = 192;
+  const c = makeCanvas(w, h);
+  const ctx = c.getContext('2d');
+
+  // Cozy warm room gradient (darker ceiling, warm amber center-lower)
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0.0, '#3a2722');
+  g.addColorStop(0.28, '#9b643b');
+  g.addColorStop(0.68, tint);
+  g.addColorStop(1.0, '#4a2e20');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+
+  // Soft interior table lamp radial glow
+  const lg = ctx.createRadialGradient(w * 0.56, h * 0.62, 4, w * 0.56, h * 0.62, 54);
+  lg.addColorStop(0, 'rgba(255, 244, 214, 0.92)');
+  lg.addColorStop(0.5, 'rgba(255, 198, 122, 0.42)');
+  lg.addColorStop(1, 'rgba(255, 180, 90, 0)');
+  ctx.fillStyle = lg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Side drapes / curtains for realistic residential depth
+  ctx.fillStyle = 'rgba(26, 22, 34, 0.55)';
+  ctx.fillRect(0, 0, 18, h);
+  ctx.fillRect(w - 18, 0, 18, h);
+
+  // Subtle interior silhouette (plant/shelf) at bottom
+  ctx.fillStyle = 'rgba(28, 18, 18, 0.52)';
+  ctx.fillRect(14, h * 0.78, w - 28, h * 0.22);
+
+  // Crisp dark bronze cross-mullions
+  ctx.fillStyle = '#181c24';
+  ctx.fillRect(w * 0.5 - 3, 0, 6, h);
+  ctx.fillRect(0, h * 0.36 - 3, w, 6);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Soft radial additive glow halo texture for street lamps, lanterns, and spire crown.
+ */
+export function createGlowSpriteTexture(innerHex = '#ffe2a8', midHex = '#ff9f4d') {
+  const size = 128;
+  const c = makeCanvas(size, size);
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
+  g.addColorStop(0.0, innerHex);
+  g.addColorStop(0.28, midHex);
+  g.addColorStop(0.65, 'rgba(255, 140, 70, 0.14)');
+  g.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}

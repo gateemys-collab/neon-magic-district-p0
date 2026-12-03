@@ -8,6 +8,8 @@ import {
   createTimberDeckTexture,
   createNeonSignTexture,
   createShopfrontInteriorTexture,
+  createUpperWindowTexture,
+  createGlowSpriteTexture,
 } from './textures.js';
 
 const loader = new GLTFLoader();
@@ -66,9 +68,11 @@ function buildDetailedBuilding(opts) {
   const mPlinth = new THREE.MeshStandardMaterial({ color: 0x222630, roughness: 0.62, metalness: 0.08 });
   const mTrim = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.48, metalness: 0.25 });
   const mFrame = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.34, metalness: 0.75 });
+  const winTex = createUpperWindowTexture(windowTint);
   const mWin = new THREE.MeshStandardMaterial({
-    color: windowTint,
-    emissive: new THREE.Color(windowTint),
+    map: winTex,
+    emissive: new THREE.Color(0xffffff),
+    emissiveMap: winTex,
     emissiveIntensity: 0.95,
     roughness: 0.24,
   });
@@ -594,7 +598,109 @@ export async function buildDistrictWorld(scene, collision, ambient, quality = 'h
   rSouth.position.set(9.8, 8.75, 9.05);
   scene.add(rWest, rEast, rSouth);
 
-  // Rooftop Cozy Lantern Pergola & Lounge Bench (future personal space!)
+  // Soft radial glow halo materials (zero expensive bloom blowout, crisp warm atmosphere)
+  const warmHaloTex = createGlowSpriteTexture('rgba(255,238,195,0.9)', 'rgba(255,170,84,0.45)');
+  const tealHaloTex = createGlowSpriteTexture('rgba(195,255,250,0.85)', 'rgba(52,224,210,0.42)');
+  const warmHaloMat = new THREE.SpriteMaterial({
+    map: warmHaloTex,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    opacity: 0.58,
+    depthWrite: false,
+  });
+  const tealHaloMat = new THREE.SpriteMaterial({
+    map: tealHaloTex,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+  });
+
+  function addHalo(x, y, z, scale = 1.9, isTeal = false) {
+    const sp = new THREE.Sprite(isTeal ? tealHaloMat : warmHaloMat);
+    sp.position.set(x, y, z);
+    sp.scale.set(scale, scale, 1);
+    scene.add(sp);
+    return sp;
+  }
+
+  // Helper: stone planter with lush dark-green shrubs & warm fairy-light accents
+  const foliageMat = new THREE.MeshStandardMaterial({ color: 0x244638, roughness: 0.82 });
+  const foliageLightMat = new THREE.MeshStandardMaterial({ color: 0x2f5a46, roughness: 0.78 });
+  const planterStoneMat = new THREE.MeshStandardMaterial({ color: 0x2d3340, roughness: 0.72 });
+  const fairyBulbMat = new THREE.MeshBasicMaterial({ color: 0xffe09e });
+
+  function addPlanter(x, y, z, w = 1.4, d = 0.75) {
+    const pg = new THREE.Group();
+    pg.position.set(x, y, z);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(w, 0.52, d), planterStoneMat);
+    box.position.y = 0.26;
+    box.castShadow = true;
+    box.receiveShadow = true;
+    pg.add(box);
+    const count = Math.max(2, Math.round(w / 0.55));
+    for (let i = 0; i < count; i++) {
+      const fx = ((i + 0.5) / count - 0.5) * (w - 0.35);
+      const bush = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.32 + (i % 2) * 0.06, 1),
+        i % 2 === 0 ? foliageMat : foliageLightMat
+      );
+      bush.position.set(fx, 0.64, (i % 2 === 0 ? 0.05 : -0.05));
+      bush.scale.set(1.05, 0.82, 0.95);
+      pg.add(bush);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), fairyBulbMat);
+      bulb.position.set(fx + 0.12, 0.84, 0.14);
+      pg.add(bulb);
+    }
+    scene.add(pg);
+  }
+
+  // Crosswalk stripes at Main Street -> Plaza transition (Z = 1.8)
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xd4cbb8, roughness: 0.62, metalness: 0.05 });
+  for (let i = -4; i <= 4; i++) {
+    const st = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.015, 1.85), stripeMat);
+    st.position.set(i * 0.96, 0.012, 1.8);
+    st.receiveShadow = true;
+    scene.add(st);
+  }
+
+  // Sidewalk lush planters along Main Street & Plaza edges
+  addPlanter(-5.8, 0.14, 12.8, 1.5, 0.72);
+  addPlanter(-5.8, 0.14, 9.2, 1.5, 0.72);
+  addPlanter(5.8, 0.14, 10.6, 1.4, 0.72);
+  addPlanter(6.0, 0.10, -2.5, 1.6, 0.78);
+  addPlanter(-4.2, 0.10, -10.8, 1.6, 0.78);
+
+  // Cozy outdoor bistro tables with glowing table lamps outside Warm Mist Cafe (暖雾咖啡)
+  for (const bz of [13.2, 15.8]) {
+    const tblPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.72, 8), deckMetalMat);
+    tblPost.position.set(5.9, 0.50, bz);
+    const tblTop = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 14), timberMat);
+    tblTop.position.set(5.9, 0.87, bz);
+    const tblLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.18, 8), fairyBulbMat);
+    tblLamp.position.set(5.9, 0.98, bz);
+    scene.add(tblPost, tblTop, tblLamp);
+    addHalo(5.9, 1.02, bz, 0.95, false);
+  }
+
+  // Warm cross-street festoon light strand framing South Main Street vista (Z = 10.6)
+  const festoonPts = [];
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
+    const fx = THREE.MathUtils.lerp(-7.6, 6.6, t);
+    const fy = 6.95 - Math.sin(t * Math.PI) * 0.85;
+    festoonPts.push(new THREE.Vector3(fx, fy, 10.6));
+    if (i > 0 && i < 12 && i % 2 === 1) {
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), fairyBulbMat);
+      bulb.position.set(fx, fy - 0.10, 10.6);
+      scene.add(bulb);
+      addHalo(fx, fy - 0.10, 10.6, 1.05, false);
+    }
+  }
+  const festoonCurve = new THREE.CatmullRomCurve3(festoonPts);
+  scene.add(new THREE.Mesh(new THREE.TubeGeometry(festoonCurve, 20, 0.02, 5, false), deckMetalMat));
+
+  // Rooftop Cozy Lantern Pergola, String Lights, Planters & Lounge Table
   for (const px of [8.2, 11.8]) {
     for (const pz of [3.2, 7.6]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.7, 0.18), deckMetalMat);
@@ -603,13 +709,32 @@ export async function buildDistrictWorld(scene, collision, ambient, quality = 'h
     }
   }
   for (let i = 0; i < 5; i++) {
+    const rz = 3.2 + i * 1.1;
     const slat = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.12, 0.18), timberMat);
-    slat.position.set(10.0, 10.9, 3.2 + i * 1.1);
+    slat.position.set(10.0, 10.9, rz);
     scene.add(slat);
+    // Warm string-light bulbs along pergola rafters
+    for (const bx of [8.6, 10.0, 11.4]) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), fairyBulbMat);
+      b.position.set(bx, 10.78, rz);
+      scene.add(b);
+    }
   }
   const roofBench = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.45, 0.72), timberMat);
   roofBench.position.set(10.8, 8.46, 5.4);
-  scene.add(roofBench);
+  const roofTable = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.42, 0.65), timberMat);
+  roofTable.position.set(9.1, 8.45, 5.4);
+  const tableLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.24, 10), fairyBulbMat);
+  tableLantern.position.set(9.1, 8.78, 5.4);
+  scene.add(roofBench, roofTable, tableLantern);
+  addHalo(9.1, 8.85, 5.4, 1.35, false);
+
+  // Rooftop corner planters & warm perimeter deck glow strip
+  addPlanter(7.6, 8.24, 8.2, 1.5, 0.75);
+  addPlanter(11.8, 8.24, 2.0, 1.5, 0.75);
+  const roofEdgeW = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, 8.5), warmEdgeMat);
+  roofEdgeW.position.set(6.65, 8.26, 4.8);
+  scene.add(roofEdgeW);
 
   const roofLantern = new THREE.Mesh(
     new THREE.SphereGeometry(0.22, 12, 10),
@@ -617,6 +742,7 @@ export async function buildDistrictWorld(scene, collision, ambient, quality = 'h
   );
   roofLantern.position.set(10.0, 10.45, 5.4);
   scene.add(roofLantern);
+  addHalo(10.0, 10.45, 5.4, 2.2, false);
 
   // -------------------------------------------------------------------------
   // 4. BLENDER PROPS: Boarding Docks, Street Lamps, Distant Spire Landmark
@@ -626,14 +752,16 @@ export async function buildDistrictWorld(scene, collision, ambient, quality = 'h
   const dockGround = boardingDockGLB.clone();
   dockGround.position.set(5.4, 0, 7.5);
   scene.add(dockGround);
+  addHalo(6.45, 2.75, 5.5, 1.9, true);
 
   // 2F Fish Boarding Dock (West 2F Walkway, Z = -1.5)
   const dock2F = boardingDockGLB.clone();
   dock2F.position.set(-7.1, 4.2, -1.5);
   dock2F.rotation.y = Math.PI;
   scene.add(dock2F);
+  addHalo(-8.15, 6.95, 0.5, 1.7, true);
 
-  // Warm Street Lamps along Main Street & Plaza
+  // Warm Street Lamps along Main Street & Plaza with soft glow halos
   const lampSpecs = [
     [-5.4, 15.5, 0],
     [5.4, 14.0, Math.PI],
@@ -647,6 +775,8 @@ export async function buildDistrictWorld(scene, collision, ambient, quality = 'h
     lamp.position.set(lx, 0, lz);
     lamp.rotation.y = lrot;
     scene.add(lamp);
+    const dir = lrot === 0 ? 0.85 : -0.85;
+    addHalo(lx + dir, 3.98, lz, 2.1, false);
   }
 
   // Plaza Benches & Planter Bollards
@@ -667,19 +797,26 @@ export async function buildDistrictWorld(scene, collision, ambient, quality = 'h
     scene.add(wire);
 
     const pivot = new THREE.Group();
-    pivot.position.set(14.8 + (i % 2 === 0 ? -0.8 : 0.8), 5.38, lz);
+    const px = 14.8 + (i % 2 === 0 ? -0.8 : 0.8);
+    pivot.position.set(px, 5.38, lz);
     const body = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), lanternBulbMat);
     body.scale.set(0.85, 1.25, 0.85);
     body.position.y = -0.35;
     pivot.add(body);
+    const lh = new THREE.Sprite(warmHaloMat);
+    lh.position.y = -0.35;
+    lh.scale.set(1.6, 1.6, 1);
+    pivot.add(lh);
     scene.add(pivot);
     ambient.registerLantern(pivot, i * 1.1);
   }
 
-  // Distant Skyline Landmark Spire (星穹塔) + Flanking Silhouette Towers
+  // Distant Skyline Landmark Spire (星穹塔) + Atmospheric Crown Halo + Flanking Towers
   landmarkSpireGLB.position.set(0, 0, -50);
   landmarkSpireGLB.scale.setScalar(1.22);
   scene.add(landmarkSpireGLB);
+  addHalo(0, 56, -50, 18.0, true);
+  addHalo(0, 40, -50, 14.0, false);
 
   const farTowerMat = new THREE.MeshStandardMaterial({ color: 0x131b2e, roughness: 0.72, metalness: 0.2 });
   const farWinMat = new THREE.MeshBasicMaterial({ color: 0x7a96c8 });
