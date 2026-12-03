@@ -86,6 +86,11 @@ def run():
         step_n(2, 0.033)
         snap(cdp, "03_plaza_flower_hero_corner.png")
 
+        # Shot 3b: Architectural Facade Close-Up (Warm Mist Cafe striped awning, shutters, mansard roof & Boutique pilasters)
+        page.evaluate("() => { window.__NEON_DISTRICT__.setCameraMode('third'); window.__NEON_DISTRICT__.teleport(-1.2, 0, 14.5, Math.PI * 0.5); window.__NEON_DISTRICT__.setCameraAngles({ yaw: -1.18, pitch: 0.14, dist: 6.2 }); }")
+        step_n(2, 0.033)
+        snap(cdp, "03b_facade_closeup.png")
+
         # Test Magic 1: Trigger Bounce Flower -> Mid-flight shot -> Verify landing on 2F Walkway (Y ≈ 4.2)
         page.evaluate("() => { window.__NEON_DISTRICT__.teleport(1.5, 0, -4.6, Math.PI); window.__NEON_DISTRICT__.setCameraAngles({ yaw: 0.25, pitch: 0.24, dist: 8.2 }); }")
         step_n(2, 0.033)

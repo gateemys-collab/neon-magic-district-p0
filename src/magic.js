@@ -358,49 +358,62 @@ export class LuminousRibbonController {
 
     this.flowTex = createRibbonFlowTexture();
 
-    // Build smoothly arched ribbon geometry
-    const segsX = 36;
+    // Build smoothly arched 3D ribbon with genuine cross-section thickness (0.14m) & cambered edges
+    const segsX = 40;
     const width = this.rb.halfWidth * 2;
     const len = this.rb.maxX - this.rb.minX;
-    const geo = new THREE.PlaneGeometry(len, width, segsX, 4);
-    geo.rotateX(-Math.PI / 2);
+    const geo = new THREE.BoxGeometry(len, 0.14, width, segsX, 1, 6);
 
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const lx = pos.getX(i);
+      const ly = pos.getY(i);
+      const lz = pos.getZ(i);
       const wx = lx + (this.rb.minX + this.rb.maxX) * 0.5;
       const wy = collision.getRibbonY(wx);
-      pos.setY(i, wy);
+      // Subtle transverse camber (edges gently curl +0.05m for silk-bridge silhouette)
+      const edgeNorm = Math.abs(lz) / this.rb.halfWidth;
+      const camber = edgeNorm * edgeNorm * 0.055;
+      pos.setY(i, wy + ly - 0.07 + camber);
     }
     geo.computeVertexNormals();
 
     this.ribbonMat = new THREE.MeshStandardMaterial({
       map: this.flowTex,
-      emissive: new THREE.Color(0x2ce0d4),
+      emissive: new THREE.Color(0x28ded2),
       emissiveMap: this.flowTex,
-      emissiveIntensity: 1.55,
-      roughness: 0.18,
-      metalness: 0.1,
+      emissiveIntensity: 1.45,
+      roughness: 0.14,
+      metalness: 0.16,
       transparent: true,
       opacity: 0.90,
-      side: THREE.DoubleSide,
     });
 
     this.mesh = new THREE.Mesh(geo, this.ribbonMat);
     this.mesh.position.set((this.rb.minX + this.rb.maxX) * 0.5, 0, this.rb.centerZ);
     this.group.add(this.mesh);
 
-    // Subtle luminous edge guide rails (clear in both 3rd-person and oblique overview)
+    // Underside delicate bronze-and-gold structural spine ribs (architectural elegance from street view!)
+    const ribMat = new THREE.MeshStandardMaterial({ color: 0x262220, roughness: 0.30, metalness: 0.85 });
+    for (let r = 1; r <= 7; r++) {
+      const rx = THREE.MathUtils.lerp(this.rb.minX, this.rb.maxX, r / 8);
+      const ry = collision.getRibbonY(rx);
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, width + 0.10), ribMat);
+      rib.position.set(rx, ry - 0.14, this.rb.centerZ);
+      this.group.add(rib);
+    }
+
+    // Dual braided luminous edge guide rails (clear in both 3rd-person and oblique overview)
     for (const side of [-1, 1]) {
       const pts = [];
-      for (let i = 0; i <= 20; i++) {
-        const t = i / 20;
+      for (let i = 0; i <= 24; i++) {
+        const t = i / 24;
         const x = THREE.MathUtils.lerp(this.rb.minX, this.rb.maxX, t);
-        const y = collision.getRibbonY(x) + 0.08;
-        pts.push(new THREE.Vector3(x, y, this.rb.centerZ + side * (this.rb.halfWidth - 0.06)));
+        const y = collision.getRibbonY(x) + 0.09;
+        pts.push(new THREE.Vector3(x, y, this.rb.centerZ + side * (this.rb.halfWidth - 0.04)));
       }
       const railCurve = new THREE.CatmullRomCurve3(pts);
-      const railGeo = new THREE.TubeGeometry(railCurve, 28, 0.055, 6, false);
+      const railGeo = new THREE.TubeGeometry(railCurve, 32, 0.055, 8, false);
       const railMat = new THREE.MeshBasicMaterial({ color: side === -1 ? 0x52f2e8 : 0xffcb7a });
       this.group.add(new THREE.Mesh(railGeo, railMat));
     }

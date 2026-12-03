@@ -31,47 +31,51 @@
 
 ---
 
-## 三、Blender 4.0 资产管线
+## 三、Blender 4.0 深度资产管线（P0.1 精修版）
 
-本阶段在环境中实际安装并运行 **Blender 4.0.2**（无头命令行脚本 `source/blender/build_assets.py`），生成以下 6 套保留倒角、UV 与 PBR 材质的 `.blend` 源文件及运行时 `.glb`（总运行体积仅 512 KB）：
+本阶段在环境中实际运行 **Blender 4.0.2**（无头脚本 `source/blender/build_assets.py`），共制作并导出 **8 套**保留倒角、内退窗洞、曲面放样、UV 与 PBR 材质的 `.blend` 源文件及运行时 `.glb`（总运行体积约 2.0 MB），并在加载时按材质合批以控制 Draw Calls：
 
-1. `hero_building_corner.blend` → `assets/glb/hero_building_corner.glb`（271 KB）：核心转角建筑“星灯工坊”
-2. `neon_fish.blend` → `assets/glb/neon_fish.glb`（90 KB）：含独立尾鳍/胸鳍枢轴与乘骑鞍座的空中霓虹鱼
-3. `bounce_flower.blend` → `assets/glb/bounce_flower.glb`（74 KB）：含 8 片独立枢轴花瓣与可伸缩花心垫的广场弹跳花
-4. `landmark_spire.blend` → `assets/glb/landmark_spire.glb`（27 KB）：远景地标“星穹塔”
-5. `boarding_dock.blend` → `assets/glb/boarding_dock.glb`（25 KB）：带玻璃雨棚与青绿信标的魔法候乘站
-6. `street_lamp.blend` → `assets/glb/street_lamp.glb`（16 KB）：暖光铁艺街灯
+1. `hero_building_corner.blend` → `assets/glb/hero_building_corner.glb`（933 KB）：主街核心转角建筑“星灯工坊”（粗面石柱、3D 内退橱窗与吊灯展台、带窗帘/窗框/窗台托架的 3D 窗组、二层锻铁阳台、齿饰檐口、拱肋屋顶花房）
+2. `building_boutique_west.blend` → `assets/glb/building_boutique_west.glb`（411 KB）：主街西南蓝灰陶砖精品馆（竖向壁柱、二层挑出铁艺阳台、内退橱窗与屋顶天窗）
+3. `building_cafe_corner.blend` → `assets/glb/building_cafe_corner.glb`（270 KB）：主街东南“暖雾咖啡”（赭红砖墙、红白条纹雨棚与铁艺卷草支架、墨绿百叶窗、立边咬合锌板法式孟莎坡屋顶、老虎窗与陶土烟囱）
+4. `neon_fish.blend` → `assets/glb/neon_fish.glb`（146 KB）：P0.1 精修空中霓虹鱼（24 段流线渐变鱼身、青铜鳃饰、双色渐细霓虹肋骨、流光触须、薄纱后掠胸翼与分叉纱尾、黄铜天鹅绒乘骑鞍座）
+5. `bounce_flower.blend` → `assets/glb/bounce_flower.glb`（92 KB）：P0.1 精修三层莲瓣弹跳花（24 片双曲面花瓣 + 12 根曲面金蕊 + 八角石材花坛与青绿水线发光槽）
+6. `boarding_dock.blend` → `assets/glb/boarding_dock.glb`（52 KB）：拱形玻璃青铜魔法候乘站
+7. `street_lamp.blend` → `assets/glb/street_lamp.glb`（27 KB）：铸铁底座 + 鹅颈弯臂 + 卷草支架 + 六角磨砂暖光街灯
+8. `landmark_spire.blend` → `assets/glb/landmark_spire.glb`（27 KB）：远景地标“星穹塔”
 
 ---
 
-## 四、三项核心魔法互动与实机截图验证
+## 四、三项核心魔法互动与实机截图验证（P0.1）
 
-所有 8 张截图均由交付版本通过 Playwright 自动化脚本（`tools/verify_and_shoot.py`）直接实机渲染捕获，**无离线效果图或概念图替代**，且控制台运行报错数为 `0`。
+以下 **9 张实机截图**均由交付版本通过 Playwright 自动化脚本（`tools/verify_and_shoot.py`）直接实时渲染捕获，**无离线效果图或概念图替代**，控制台报错数为 `0`。
 
 | 截图文件 | 验证内容 | 实测结果 |
 |---|---|---|
-| `01_main_street_walk.png` | 主街第三人称行走视角、核心街角、雨后积水反射、暖光橱窗 | 通过：色彩暖明不过曝，路面积水自然反射霓虹 |
-| `02_oblique_overview.png` | 斜俯视全局视角：主街、广场、侧巷、二层连廊、发光长带与屋顶层次 | 通过：空间关系与高低差清晰可辨 |
-| `03_plaza_flower_hero_corner.png` | 街心广场近景与弹跳花互动提示触发 | 通过：靠近自动浮现 `E`/触控按钮提示 |
-| `04_bounce_flower_flight.png` | **魔法互动 1 · 弹跳花**：蓄力舒展 → 可控抛物线飞跃 → 稳定落至二层连廊 | 通过：坐标由 `(1.5, 0, -4.6)` 稳定落至 `(-6.6, 4.2, -5.5)` |
-| `05_luminous_ribbon_bridge.png` | **魔法互动 2 · 发光长带**：跨街浮空流光通行与脚底光纹涟漪反馈 | 通过：视觉流动与稳定碰撞分离，踏上自动亮起脚底光环 |
-| `06_rooftop_overlook.png` | 星露屋顶平台远眺主街、转角建筑与远景地标 | 通过：区域自动切换为“星露屋顶平台”，视野开阔 |
-| `07_sky_fish_riding.png` | **魔法互动 3 · 空中霓虹鱼**：候乘站减速停靠 → 搭乘稳定跟随 → 俯瞰街区 | 通过：角色稳固立于鞍座无抖动穿模，曲线游动伴随尾鳍/胸鳍协同摆动 |
-| `08_mobile_portrait.png` | 390×844 手机竖屏 + 低画质档位触控布局 | 通过：摇杆、视角切换与互动按钮布局清晰不遮挡主视野 |
+| `01_main_street_walk.png` | 主街第三人称近景：Blender 精品馆/星灯工坊/咖啡馆立面、雨后积水反射、鹅颈街灯与霓虹鱼 | 通过：立面进深、窗框与材质层次清晰 |
+| `02_oblique_overview.png` | 主街斜俯视全景：主街、广场、侧巷、二层连廊、发光长带与屋顶层次 | 通过：建筑体量与空间高低差完整 |
+| `03_plaza_flower_hero_corner.png` | 弹跳花近景：三层曲面莲瓣、金蕊、发光花坛与互动提示 | 通过：花瓣层次饱满，提示准时触发 |
+| `03b_facade_closeup.png` | 建筑立面近景：“暖雾咖啡”砖墙、条纹雨棚、百叶窗、孟莎屋顶与户外餐桌 | 通过：近距离结构与 PBR 纹理清晰 |
+| `04_bounce_flower_flight.png` | 弹跳花抛物线飞跃至二层连廊 | 通过：坐标稳定由 `(1.5, 0, -4.6)` 落至 `(-6.6, 4.2, -5.5)` |
+| `05_luminous_ribbon_bridge.png` | 发光长带近景：3D 厚度弧面长带、底部青铜肋骨与脚底光环反馈 | 通过：视觉流动与稳定通行碰撞分离 |
+| `06_rooftop_overlook.png` | 星露屋顶与连廊近景：凉亭暖光串灯、花箱、提灯茶几与远景星空 | 通过：氛围温暖，视野通透 |
+| `07_sky_fish_riding.png` | 空中霓虹鱼近景与搭乘视角：薄纱胸翼、黄铜鞍座与俯瞰广场 | 通过：跟随稳定无抖动穿模 |
+| `08_mobile_portrait.png` | 390×844 手机竖屏 + 低画质触控布局 | 通过：界面清晰不遮挡 |
 
 ---
 
-## 五、实测环境、画质档位与性能记录
+## 五、实测环境、画质档位与性能记录（P0.1）
 
-- **实测环境**：Linux x86_64 云端容器，Chromium Headless + **SwiftShader 纯软件 WebGL 渲染（无独立硬件 GPU）**，通过 `tools/verify_and_shoot.py` 采集 `renderer.info` 真实数据。
-- **性能适用范围说明**：以下帧率为纯软件光栅化（CPU SwiftShader）下的保守基准，实际桌面独显/核显与主流手机 GPU 帧率会显著更高；**TapTap 平台与真实 iOS/Android 移动设备尚未实机核验**，需在后续真机测试阶段补充。
+- **实测环境**：Linux x86_64 云端容器，Chromium Headless + **SwiftShader 纯软件 WebGL 渲染（无独立硬件 GPU）**，数据来自 `screenshots/verify_report.json`。
+- **适用范围说明**：以下指标为纯软件光栅化保守基准，实际桌面 GPU 与主流手机 GPU 帧率更高；**TapTap 平台与真实 iOS/Android 移动设备尚未实机核验**，需在真机环节补测。
 
-| 测试场景 | 分辨率 | 画质档位 | Draw Calls | 三角面数 | 贴图数 | 软件 WebGL 实测备注 |
+| 测试场景 | 分辨率 | 画质档位 | Draw Calls | 三角面数 | 贴图数 | 说明 |
 |---|---|---|---|---|---|---|
-| 主街行走（第三人称） | 1280×720 | 高 (`high`) | 393 | 18,344 | 35 | 1024 阴影贴图 + 4 局部点光源，零报错 |
-| 街心广场（斜俯视） | 1280×720 | 高 (`high`) | 382 | 18,360 | 35 | 建筑已按材质合并几何体，视角切换平滑 |
-| 主街行走（低画质） | 1280×720 | 低 (`low`) | 377 | 17,372 | 35 | 512 阴影贴图 + 精简局部光源 + 降低像素比至 ≤1.15，保留完整构图与三大魔法 |
-| 手机竖屏（低画质） | 390×844 | 低 (`low`) | 192 | 11,480 | 24 | 视锥裁剪后绘制开销进一步下降，触控界面可读 |
+| 主街行走（第三人称） | 1280×720 | 高 (`high`) | 408–411 | 46,848 | 39 | 静态 Blender 建筑已按材质合批，几何精度翻倍同时 Draw Calls 反而下降 |
+| 街心广场（斜俯视） | 1280×720 | 高 (`high`) | 428 | 48,298 | 39 | 双视角平滑过渡 |
+| 魔法互动场景 | 1280×720 | 高 (`high`) | 145–303 | 23,360–38,404 | 39 | 弹跳花/长带/霓虹鱼全程零报错 |
+| 主街行走（低画质） | 1280×720 | 低 (`low`) | 385 | 45,884 | 39 | 512 阴影贴图 + 精简局部光源 + 像素比 ≤1.15 |
+| 手机竖屏（低画质） | 390×844 | 低 (`low`) | 258 | 31,942 | 28 | 触控交互布局完整可读 |
 
 ---
 

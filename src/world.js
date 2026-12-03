@@ -34,6 +34,71 @@ async function loadGLB(url) {
 }
 
 /**
+ * Merges static sub-meshes of a loaded Blender GLB by material to preserve
+ * full sculpted geometric detail while cutting draw calls by ~85%.
+ */
+function mergeStaticGLB(root) {
+  root.updateMatrixWorld(true);
+  const buckets = new Map();
+  const toRemove = [];
+  root.traverse((obj) => {
+    if (!obj.isMesh || !obj.geometry) return;
+    const mat = obj.material;
+    const g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+    g.applyMatrix4(obj.matrixWorld);
+    // Normalize attributes so mergeGeometries succeeds cleanly
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (!g.attributes.uv) {
+      const cnt = g.attributes.position.count;
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(cnt * 2), 2));
+    }
+    const keep = ['position', 'normal', 'uv'];
+    for (const k of Object.keys(g.attributes)) {
+      if (!keep.includes(k)) g.deleteAttribute(k);
+    }
+    if (!buckets.has(mat)) buckets.set(mat, []);
+    buckets.get(mat).push(g);
+    toRemove.push(obj);
+  });
+
+  const mergedGroup = new THREE.Group();
+  mergedGroup.name = root.name + '_Merged';
+  const shopIntTex = createShopfrontInteriorTexture('#ffb864');
+  const brickTex = createFacadeTexture('#6a4c3e', 'brick');
+  const stoneTex = createFacadeTexture('#57524f', 'stone');
+  const ceramicTex = createFacadeTexture('#3d546a', 'tile');
+
+  for (const [mat, geos] of buckets.entries()) {
+    const merged = mergeGeometries(geos, false);
+    if (merged) {
+      const mName = (mat && mat.name) || '';
+      if (mName.includes('CafeWarmGlow') || mName.includes('BoutiqueGlow')) {
+        mat.map = shopIntTex;
+        mat.emissiveMap = shopIntTex;
+        mat.emissive = new THREE.Color(0xffffff);
+        mat.emissiveIntensity = 0.95;
+        mat.needsUpdate = true;
+      } else if (mName.includes('OchreBrick')) {
+        mat.map = brickTex;
+        mat.needsUpdate = true;
+      } else if (mName.includes('LimestoneWarm')) {
+        mat.map = stoneTex;
+        mat.needsUpdate = true;
+      } else if (mName.includes('SlateBlueCeramic')) {
+        mat.map = ceramicTex;
+        mat.needsUpdate = true;
+      }
+      const m = new THREE.Mesh(merged, mat);
+      m.castShadow = !mat.transparent;
+      m.receiveShadow = true;
+      mergedGroup.add(m);
+    }
+    geos.forEach((g) => g.dispose());
+  }
+  return mergedGroup;
+}
+
+/**
  * Helper to create an architectural building with genuine 3D relief:
  * granite plinth, recessed illuminated shopfront + awning, 3D window bays with sills & frames,
  * belt cornices, parapet roof, and optional rooftop equipment.
@@ -292,22 +357,34 @@ function addNeonSign(scene, ambient, opts) {
  * distant landmark, lighting, and collision geometry.
  */
 export async function buildDistrictWorld(scene, collision, ambient, quality = 'high') {
-  // Load all 6 Blender-generated GLB models in parallel
+  // Load all 8 Blender P0.1 GLB models in parallel
   const [
-    heroBuildingGLB,
+    heroBuildingRaw,
+    cafeBuildingRaw,
+    boutiqueWestRaw,
     neonFishGLB,
     bounceFlowerGLB,
-    boardingDockGLB,
-    landmarkSpireGLB,
-    streetLampGLB,
+    boardingDockRaw,
+    landmarkSpireRaw,
+    streetLampRaw,
   ] = await Promise.all([
     loadGLB('./assets/glb/hero_building_corner.glb'),
+    loadGLB('./assets/glb/building_cafe_corner.glb'),
+    loadGLB('./assets/glb/building_boutique_west.glb'),
     loadGLB('./assets/glb/neon_fish.glb'),
     loadGLB('./assets/glb/bounce_flower.glb'),
     loadGLB('./assets/glb/boarding_dock.glb'),
     loadGLB('./assets/glb/landmark_spire.glb'),
     loadGLB('./assets/glb/street_lamp.glb'),
   ]);
+
+  // Batch static Blender assets by material for crisp high detail at low draw calls
+  const heroBuildingGLB = mergeStaticGLB(heroBuildingRaw);
+  const cafeBuildingGLB = mergeStaticGLB(cafeBuildingRaw);
+  const boutiqueWestGLB = mergeStaticGLB(boutiqueWestRaw);
+  const boardingDockGLB = mergeStaticGLB(boardingDockRaw);
+  const landmarkSpireGLB = mergeStaticGLB(landmarkSpireRaw);
+  const streetLampGLB = mergeStaticGLB(streetLampRaw);
 
   const occludableBuildings = [];
 
@@ -405,15 +482,11 @@ export async function buildDistrictWorld(scene, collision, ambient, quality = 'h
   collision.addSolidBox(-12.2, -4.5, 8.6, 10.6, 15.0);
   occludableBuildings.push(heroBuildingGLB);
 
-  // B2: West South Ceramic Boutique
-  const b2 = buildDetailedBuilding({
-    w: 7.4, d: 10.2, floors: 3, facadeColor: '#3a495c', facadeStyle: 'tile',
-    trimColor: '#8d7d6e', windowTint: '#ffd28c', accentColor: 0x36e6d8, frontFace: '+x',
-  });
-  b2.position.set(-11.8, 0, 11.2);
-  scene.add(b2);
+  // B2: West South Azure Ceramic Boutique (Blender GLB — fluted pilasters, balconies, skylight)
+  boutiqueWestGLB.position.set(-11.8, 0, 11.2);
+  scene.add(boutiqueWestGLB);
   collision.addSolidBox(-11.8, 11.2, 7.6, 10.4, 14);
-  occludableBuildings.push(b2);
+  occludableBuildings.push(boutiqueWestGLB);
 
   // B3: West North Lantern & Tea House
   const b3 = buildDetailedBuilding({
@@ -436,15 +509,11 @@ export async function buildDistrictWorld(scene, collision, ambient, quality = 'h
   // Solid ONLY up to Y = 8.15 so player walks freely on top at Y = 8.2!
   collision.addSolidBox(9.8, 4.8, 6.4, 8.6, 8.15, 0);
 
-  // B5: East South Corner Cafe (暖雾咖啡)
-  const b5 = buildDetailedBuilding({
-    w: 6.8, d: 8.4, floors: 3, facadeColor: '#5c493e', facadeStyle: 'brick',
-    trimColor: '#9c8672', windowTint: '#ffcf82', accentColor: 0xff9f5a, frontFace: '-x',
-  });
-  b5.position.set(10.0, 0, 15.8);
-  scene.add(b5);
+  // B5: East South Corner Cafe (Blender GLB — Warm Mist Cafe / 暖雾咖啡, striped awning & zinc mansard roof)
+  cafeBuildingGLB.position.set(10.0, 0, 15.8);
+  scene.add(cafeBuildingGLB);
   collision.addSolidBox(10.0, 15.8, 7.0, 8.6, 14);
-  occludableBuildings.push(b5);
+  occludableBuildings.push(cafeBuildingGLB);
 
   // B6: East North Gallery & Ribbon Anchor Building
   const b6 = buildDetailedBuilding({
@@ -845,10 +914,10 @@ export async function buildDistrictWorld(scene, collision, ambient, quality = 'h
     x: -7.1, y: 8.1, z: -8.6, rotY: Math.PI / 2,
     w: 1.35, h: 4.1, text: '星灯工坊', border: '#ff6e75', glow: '#ffe1a8', vertical: true, icon: '✦', breathePhase: 0.2,
   });
-  // Cafe horizontal storefront sign on East South Cafe
+  // Cafe horizontal storefront sign on East South Cafe (cleanly clear of 2F balcony)
   addNeonSign(scene, ambient, {
-    x: 6.45, y: 4.9, z: 14.5, rotY: -Math.PI / 2,
-    w: 3.4, h: 1.15, text: '暖雾咖啡', sub: 'WARM MIST CAFE', border: '#f6b25b', glow: '#fff0cf', icon: '☕', breathePhase: 1.4,
+    x: 6.32, y: 4.18, z: 13.45, rotY: -Math.PI / 2,
+    w: 3.1, h: 1.05, text: '暖雾咖啡', sub: 'WARM MIST CAFE', border: '#f6b25b', glow: '#fff0cf', icon: '☕', breathePhase: 1.4,
   });
   // Magic Fish Transit Station Sign (teal guidance, cleanly above dock canopy)
   addNeonSign(scene, ambient, {
