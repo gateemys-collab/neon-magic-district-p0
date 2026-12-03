@@ -1,0 +1,463 @@
+import * as THREE from 'three';
+
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+// Deterministic pseudo-random helper for repeatable organic variation
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Rain-slicked wet asphalt: distinct dry curb edges, damp stone aggregates,
+ * and glossy low-lying rain puddles with natural roughness variation (never a flat mirror).
+ */
+export function createWetAsphaltTextures() {
+  const size = 512;
+  const rng = mulberry32(4021);
+
+  const albedoC = makeCanvas(size, size);
+  const aCtx = albedoC.getContext('2d');
+  aCtx.fillStyle = '#232833';
+  aCtx.fillRect(0, 0, size, size);
+
+  const roughC = makeCanvas(size, size);
+  const rCtx = roughC.getContext('2d');
+  // Base damp asphalt roughness ~0.72 (184)
+  rCtx.fillStyle = 'rgb(184,184,184)';
+  rCtx.fillRect(0, 0, size, size);
+
+  const bumpC = makeCanvas(size, size);
+  const bCtx = bumpC.getContext('2d');
+  bCtx.fillStyle = 'rgb(128,128,128)';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Mineral aggregate speckle
+  for (let i = 0; i < 6500; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const r = 0.7 + rng() * 1.8;
+    const v = 28 + Math.floor(rng() * 34);
+    aCtx.fillStyle = `rgb(${v},${v + 3},${v + 10})`;
+    aCtx.fillRect(x, y, r, r);
+
+    const bv = 105 + Math.floor(rng() * 48);
+    bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bCtx.fillRect(x, y, r, r);
+  }
+
+  // Subtle asphalt expansion joints
+  aCtx.strokeStyle = 'rgba(12, 15, 22, 0.55)';
+  aCtx.lineWidth = 2;
+  bCtx.strokeStyle = 'rgb(70,70,70)';
+  bCtx.lineWidth = 2;
+  for (let y = 128; y < size; y += 128) {
+    aCtx.beginPath();
+    aCtx.moveTo(0, y);
+    aCtx.lineTo(size, y);
+    aCtx.stroke();
+    bCtx.beginPath();
+    bCtx.moveTo(0, y);
+    bCtx.lineTo(size, y);
+    bCtx.stroke();
+  }
+
+  // Organic rain puddles: darker albedo + smooth low roughness (0.08 - 0.16) + flat bump
+  const puddles = [
+    { x: 140, y: 150, rx: 78, ry: 48, rot: 0.35 },
+    { x: 370, y: 290, rx: 92, ry: 54, rot: -0.25 },
+    { x: 210, y: 410, rx: 68, ry: 38, rot: 0.18 },
+    { x: 420, y: 95, rx: 56, ry: 34, rot: 0.6 },
+  ];
+  for (const p of puddles) {
+    // Darken wet zone slightly
+    aCtx.save();
+    aCtx.translate(p.x, p.y);
+    aCtx.rotate(p.rot);
+    const ag = aCtx.createRadialGradient(0, 0, p.rx * 0.15, 0, 0, p.rx);
+    ag.addColorStop(0, 'rgba(10, 14, 24, 0.58)');
+    ag.addColorStop(0.7, 'rgba(14, 18, 28, 0.32)');
+    ag.addColorStop(1, 'rgba(14, 18, 28, 0)');
+    aCtx.fillStyle = ag;
+    aCtx.scale(1, p.ry / p.rx);
+    aCtx.beginPath();
+    aCtx.arc(0, 0, p.rx, 0, Math.PI * 2);
+    aCtx.fill();
+    aCtx.restore();
+
+    // Smooth glossy puddle in roughness map (dark = smooth)
+    rCtx.save();
+    rCtx.translate(p.x, p.y);
+    rCtx.rotate(p.rot);
+    const rg = rCtx.createRadialGradient(0, 0, p.rx * 0.25, 0, 0, p.rx);
+    rg.addColorStop(0, 'rgba(22, 22, 22, 0.96)');
+    rg.addColorStop(0.62, 'rgba(42, 42, 42, 0.85)');
+    rg.addColorStop(0.85, 'rgba(115, 115, 115, 0.45)');
+    rg.addColorStop(1, 'rgba(184, 184, 184, 0)');
+    rCtx.fillStyle = rg;
+    rCtx.scale(1, p.ry / p.rx);
+    rCtx.beginPath();
+    rCtx.arc(0, 0, p.rx, 0, Math.PI * 2);
+    rCtx.fill();
+    rCtx.restore();
+
+    // Flatten bump inside puddle water surface
+    bCtx.save();
+    bCtx.translate(p.x, p.y);
+    bCtx.rotate(p.rot);
+    bCtx.fillStyle = 'rgba(128,128,128,0.82)';
+    bCtx.scale(1, p.ry / p.rx);
+    bCtx.beginPath();
+    bCtx.arc(0, 0, p.rx * 0.72, 0, Math.PI * 2);
+    bCtx.fill();
+    bCtx.restore();
+  }
+
+  // Subtle muted road markings
+  aCtx.fillStyle = 'rgba(220, 200, 162, 0.26)';
+  aCtx.fillRect(size * 0.492, 24, size * 0.016, 175);
+  aCtx.fillRect(size * 0.492, 275, size * 0.016, 175);
+
+  const map = new THREE.CanvasTexture(albedoC);
+  const roughnessMap = new THREE.CanvasTexture(roughC);
+  const bumpMap = new THREE.CanvasTexture(bumpC);
+  map.colorSpace = THREE.SRGBColorSpace;
+  for (const t of [map, roughnessMap, bumpMap]) {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(3, 10);
+    t.anisotropy = 4;
+  }
+  return { map, roughnessMap, bumpMap };
+}
+
+/**
+ * Plaza mosaic stone & sidewalk pavers with subtle damp sheen variation.
+ */
+export function createStonePaverTextures(repeatX = 4, repeatY = 4, tint = '#303643') {
+  const size = 256;
+  const rng = mulberry32(9912);
+  const c = makeCanvas(size, size);
+  const ctx = c.getContext('2d');
+  const rc = makeCanvas(size, size);
+  const rctx = rc.getContext('2d');
+
+  ctx.fillStyle = tint;
+  ctx.fillRect(0, 0, size, size);
+  rctx.fillStyle = 'rgb(168,168,168)';
+  rctx.fillRect(0, 0, size, size);
+
+  const rows = 4;
+  const cols = 4;
+  const bw = size / cols;
+  const bh = size / rows;
+
+  for (let r = 0; r < rows; r++) {
+    const offset = (r % 2) * (bw * 0.5);
+    for (let col = -1; col <= cols; col++) {
+      const x = col * bw + offset;
+      const y = r * bh;
+      const delta = Math.floor((rng() - 0.5) * 18);
+      ctx.fillStyle = `rgba(${180 + delta}, ${186 + delta}, ${198 + delta}, 0.09)`;
+      ctx.fillRect(x + 2, y + 2, bw - 4, bh - 4);
+      ctx.strokeStyle = 'rgba(12, 16, 26, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 1, y + 1, bw - 2, bh - 2);
+
+      const rv = 110 + Math.floor(rng() * 80);
+      rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rctx.fillRect(x + 2, y + 2, bw - 4, bh - 4);
+    }
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  const roughnessMap = new THREE.CanvasTexture(rc);
+  map.colorSpace = THREE.SRGBColorSpace;
+  for (const t of [map, roughnessMap]) {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeatX, repeatY);
+    t.anisotropy = 4;
+  }
+  return { map, roughnessMap };
+}
+
+/**
+ * Architectural facade material (masonry / ceramic tile / warm plaster with subtle rain streaks).
+ */
+export function createFacadeTexture(baseHex, style = 'stone') {
+  const size = 256;
+  const rng = mulberry32(baseHex.charCodeAt(1) * 137 + style.length * 31);
+  const c = makeCanvas(size, size);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, size, size);
+
+  if (style === 'tile') {
+    const step = 32;
+    for (let y = 0; y < size; y += step) {
+      for (let x = 0; x < size; x += step) {
+        const v = (rng() - 0.5) * 20;
+        ctx.fillStyle = v > 0 ? `rgba(255,255,255,${v * 0.004})` : `rgba(0,0,0,${-v * 0.005})`;
+        ctx.fillRect(x + 1, y + 1, step - 2, step - 2);
+        ctx.strokeStyle = 'rgba(10,14,22,0.32)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x, y, step, step);
+      }
+    }
+  } else if (style === 'brick') {
+    const bh = 16;
+    const bw = 42;
+    for (let row = 0; row < size / bh; row++) {
+      const off = (row % 2) * (bw * 0.5);
+      for (let x = -bw; x < size + bw; x += bw) {
+        const shade = (rng() - 0.5) * 26;
+        ctx.fillStyle = shade > 0 ? `rgba(255,235,210,${shade * 0.004})` : `rgba(10,8,12,${-shade * 0.005})`;
+        ctx.fillRect(x + off + 1, row * bh + 1, bw - 2, bh - 2);
+        ctx.strokeStyle = 'rgba(20,16,18,0.28)';
+        ctx.strokeRect(x + off, row * bh, bw, bh);
+      }
+    }
+  } else {
+    // Stone courses + subtle vertical rain-weathering streaks
+    for (let y = 0; y < size; y += 42) {
+      ctx.strokeStyle = 'rgba(14,16,24,0.25)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(size, y);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 18; i++) {
+      const sx = rng() * size;
+      const g = ctx.createLinearGradient(sx, 0, sx, size * (0.4 + rng() * 0.5));
+      g.addColorStop(0, 'rgba(10, 14, 24, 0.16)');
+      g.addColorStop(1, 'rgba(10, 14, 24, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(sx, 0, 4 + rng() * 8, size);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Warm timber decking texture for Rooftop Terrace & 2F Walkway accents.
+ */
+export function createTimberDeckTexture() {
+  const size = 256;
+  const rng = mulberry32(7731);
+  const c = makeCanvas(size, size);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#5c3c28';
+  ctx.fillRect(0, 0, size, size);
+
+  const plankH = 24;
+  for (let y = 0; y < size; y += plankH) {
+    const shade = (rng() - 0.5) * 28;
+    ctx.fillStyle = shade > 0 ? `rgba(255,220,180,${shade * 0.004})` : `rgba(18,10,6,${-shade * 0.006})`;
+    ctx.fillRect(0, y + 1, size, plankH - 2);
+    ctx.fillStyle = 'rgba(16, 10, 8, 0.55)';
+    ctx.fillRect(0, y, size, 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 4);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Crisp, readable Neon Sign CanvasTexture (vertical or horizontal).
+ */
+export function createNeonSignTexture({
+  text = '星灯工坊',
+  sub = '',
+  bg = '#111829',
+  border = '#ff7276',
+  glow = '#ffd699',
+  vertical = false,
+  icon = '✦',
+}) {
+  const w = vertical ? 256 : 512;
+  const h = vertical ? 640 : 192;
+  const c = makeCanvas(w, h);
+  const ctx = c.getContext('2d');
+
+  // Deep matte backing plate so neon graphics remain crisp & high-contrast
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Outer neon tube border
+  ctx.save();
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 8;
+  ctx.shadowColor = border;
+  ctx.shadowBlur = 18;
+  ctx.strokeRect(14, 14, w - 28, h - 28);
+  ctx.restore();
+
+  // Inner thin accent border
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(26, 26, w - 52, h - 52);
+
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = glow;
+  ctx.shadowColor = border;
+  ctx.shadowBlur = 16;
+
+  if (vertical) {
+    // Emblem at top
+    ctx.font = 'bold 54px system-ui, sans-serif';
+    ctx.fillStyle = border;
+    ctx.fillText(icon, w / 2, 76);
+
+    ctx.fillStyle = glow;
+    const chars = [...text];
+    const step = (h - 190) / Math.max(chars.length, 1);
+    ctx.font = '700 84px "PingFang SC", "Microsoft YaHei", sans-serif';
+    chars.forEach((ch, idx) => {
+      ctx.fillText(ch, w / 2, 165 + idx * step + step * 0.35);
+    });
+  } else {
+    ctx.font = '700 62px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText(`${icon} ${text}`, w / 2, sub ? h * 0.42 : h * 0.52);
+    if (sub) {
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = border;
+      ctx.font = '600 28px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(sub, w / 2, h * 0.76);
+    }
+  }
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Flowing Luminous Ribbon Bridge texture (translucent cyan-gold energy weave).
+ */
+export function createRibbonFlowTexture() {
+  const w = 512;
+  const h = 128;
+  const c = makeCanvas(w, h);
+  const ctx = c.getContext('2d');
+
+  // Soft translucent gradient across ribbon width
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0.0, 'rgba(52, 224, 210, 0.95)');
+  grad.addColorStop(0.14, 'rgba(36, 176, 198, 0.65)');
+  grad.addColorStop(0.5, 'rgba(255, 214, 146, 0.42)');
+  grad.addColorStop(0.86, 'rgba(36, 176, 198, 0.65)');
+  grad.addColorStop(1.0, 'rgba(52, 224, 210, 0.95)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Flowing luminous silk streams along length
+  for (let i = 0; i < 6; i++) {
+    const yBase = 16 + i * 19;
+    ctx.beginPath();
+    for (let x = 0; x <= w; x += 8) {
+      const y = yBase + Math.sin((x / w) * Math.PI * 4 + i * 1.1) * 5;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(255, 240, 200, 0.72)' : 'rgba(110, 255, 244, 0.75)';
+    ctx.lineWidth = i === 2 || i === 3 ? 3.5 : 2;
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(3, 1);
+  return tex;
+}
+
+/**
+ * Rich warm backlit shopfront interior texture: wooden mullions, display counters,
+ * glowing pendant lamps, and cozy interior depth (eliminates flat white shop rectangles).
+ */
+export function createShopfrontInteriorTexture(tint = '#ffb966') {
+  const w = 512;
+  const h = 256;
+  const c = makeCanvas(w, h);
+  const ctx = c.getContext('2d');
+
+  // Warm atmospheric depth gradient (darker ceiling & floor, cozy glowing center)
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0.0, '#2a1d1a');
+  bg.addColorStop(0.32, '#6b4228');
+  bg.addColorStop(0.68, tint);
+  bg.addColorStop(1.0, '#241816');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle interior display shelves & silhouettes
+  ctx.fillStyle = 'rgba(34, 20, 16, 0.62)';
+  ctx.fillRect(0, h * 0.68, w, h * 0.32); // Lower counter
+  ctx.fillStyle = 'rgba(54, 32, 22, 0.55)';
+  ctx.fillRect(16, h * 0.44, w - 32, 8);  // Mid shelf
+  ctx.fillRect(16, h * 0.28, w - 32, 6);  // Upper shelf
+
+  // Warm hanging pendant lamp pools
+  for (let i = 0; i < 4; i++) {
+    const lx = (i + 0.5) * (w / 4);
+    const ly = h * 0.25;
+    const g = ctx.createRadialGradient(lx, ly, 4, lx, ly, 68);
+    g.addColorStop(0, 'rgba(255, 240, 198, 0.95)');
+    g.addColorStop(0.35, 'rgba(255, 190, 108, 0.52)');
+    g.addColorStop(1, 'rgba(255, 160, 80, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 68, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Lamp cord & shade
+    ctx.fillStyle = '#1b1614';
+    ctx.fillRect(lx - 1.5, 0, 3, ly - 10);
+    ctx.beginPath();
+    ctx.moveTo(lx - 16, ly);
+    ctx.lineTo(lx + 16, ly);
+    ctx.lineTo(lx + 8, ly - 14);
+    ctx.lineTo(lx - 8, ly - 14);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Crisp dark bronze storefront mullions & transom bar
+  ctx.fillStyle = '#191d24';
+  ctx.fillRect(0, 0, w, 12);
+  ctx.fillRect(0, h - 14, w, 14);
+  ctx.fillRect(0, h * 0.20, w, 6);
+  for (let i = 0; i <= 4; i++) {
+    ctx.fillRect(i * (w / 4) - 5, 0, 10, h);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}

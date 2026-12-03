@@ -1,0 +1,205 @@
+{
+  "high_live": {
+    "fps": 60,
+    "quality": "high",
+    "cameraMode": "third",
+    "drawCalls": 1,
+    "triangles": 12,
+    "geometries": 5,
+    "textures": 1,
+    "playerPos": {
+      "x": 0,
+      "y": 0,
+      "z": 14.5
+    },
+    "zone": "",
+    "riding": false,
+    "airborne": false,
+    "prompt": null
+  },
+  "high_street": {
+    "fps": 60,
+    "quality": "high",
+    "cameraMode": "third",
+    "drawCalls": 393,
+    "triangles": 18344,
+    "geometries": 362,
+    "textures": 35,
+    "playerPos": {
+      "x": 0,
+      "y": 0,
+      "z": 13.5
+    },
+    "zone": "星霓主街",
+    "riding": false,
+    "airborne": false,
+    "prompt": null
+  },
+  "high_oblique": {
+    "fps": 60,
+    "quality": "high",
+    "cameraMode": "oblique",
+    "drawCalls": 382,
+    "triangles": 18360,
+    "geometries": 375,
+    "textures": 35,
+    "playerPos": {
+      "x": 1,
+      "y": 0,
+      "z": -2
+    },
+    "zone": "汐花街心广场",
+    "riding": false,
+    "airborne": false,
+    "prompt": null
+  },
+  "magic_bounce_flower": {
+    "before": {
+      "fps": 60,
+      "quality": "high",
+      "cameraMode": "third",
+      "drawCalls": 196,
+      "triangles": 9494,
+      "geometries": 375,
+      "textures": 35,
+      "playerPos": {
+        "x": 1.5,
+        "y": 0,
+        "z": -4.6
+      },
+      "zone": "汐花街心广场",
+      "riding": false,
+      "airborne": false,
+      "prompt": "bounce_flower"
+    },
+    "after": {
+      "fps": 20,
+      "quality": "high",
+      "cameraMode": "third",
+      "drawCalls": 194,
+      "triangles": 9158,
+      "geometries": 375,
+      "textures": 35,
+      "playerPos": {
+        "x": -6.6,
+        "y": 4.2,
+        "z": -5.5
+      },
+      "zone": "二层霓虹连廊",
+      "riding": false,
+      "airborne": false,
+      "prompt": null
+    }
+  },
+  "magic_ribbon": {
+    "fps": 20,
+    "quality": "high",
+    "cameraMode": "third",
+    "drawCalls": 163,
+    "triangles": 8334,
+    "geometries": 375,
+    "textures": 35,
+    "playerPos": {
+      "x": -0.5,
+      "y": 5.221294482391006,
+      "z": -8.5
+    },
+    "zone": "流光空中长带",
+    "riding": false,
+    "airborne": false,
+    "prompt": null
+  },
+  "rooftop_zone": {
+    "fps": 20,
+    "quality": "high",
+    "cameraMode": "third",
+    "drawCalls": 369,
+    "triangles": 15906,
+    "geometries": 377,
+    "textures": 35,
+    "playerPos": {
+      "x": 9.2,
+      "y": 8.24,
+      "z": 5.2
+    },
+    "zone": "星露屋顶平台",
+    "riding": false,
+    "airborne": false,
+    "prompt": null
+  },
+  "magic_sky_fish": {
+    "prompt_at_dock": {
+      "fps": 24,
+      "quality": "high",
+      "cameraMode": "third",
+      "drawCalls": 311,
+      "triangles": 15406,
+      "geometries": 377,
+      "textures": 35,
+      "playerPos": {
+        "x": 4.6,
+        "y": 0,
+        "z": 7.5
+      },
+      "zone": "星霓主街",
+      "riding": false,
+      "airborne": false,
+      "prompt": "board_fish"
+    },
+    "while_riding": {
+      "fps": 20,
+      "quality": "high",
+      "cameraMode": "third",
+      "drawCalls": 336,
+      "triangles": 15856,
+      "geometries": 377,
+      "textures": 35,
+      "playerPos": {
+        "x": 3.022918912665366,
+        "y": 3.598168757245749,
+        "z": 4.736265142844221
+      },
+      "zone": "二层霓虹连廊",
+      "riding": true,
+      "airborne": false,
+      "prompt": null
+    }
+  },
+  "low_quality_street": {
+    "fps": 20,
+    "quality": "low",
+    "cameraMode": "third",
+    "drawCalls": 377,
+    "triangles": 17372,
+    "geometries": 377,
+    "textures": 35,
+    "playerPos": {
+      "x": 0,
+      "y": 0,
+      "z": 13.5
+    },
+    "zone": "星霓主街",
+    "riding": false,
+    "airborne": false,
+    "prompt": null
+  },
+  "mobile_low": {
+    "fps": 60,
+    "quality": "low",
+    "cameraMode": "third",
+    "drawCalls": 192,
+    "triangles": 11480,
+    "geometries": 277,
+    "textures": 24,
+    "playerPos": {
+      "x": 0,
+      "y": 0,
+      "z": 14.5
+    },
+    "zone": "星霓主街",
+    "riding": false,
+    "airborne": false,
+    "prompt": null
+  },
+  "errors": []
+}
